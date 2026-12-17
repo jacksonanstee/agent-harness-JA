@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 // #264 post-merge review (17/12/2026). docs/security-model.md R-31 states each hot-* scenario's
 // set-up (bypass or not, which sources, which one starts the second listener) as evidence, and a
-// changed default in the probe's hot() factory once moved every row that did not set it out of
-// bypass mode without a line of the scenario table changing. This pins the EFFECTIVE set-up the
-// probe prints (the user settings file, the staged base, the harness grant, the hook events, the
+// changed default in the probe's hot() factory once moved every non-chain row that did not set
+// it out of bypass mode without a line of the scenario table changing. This pins the EFFECTIVE
+// set-up the probe prints (the user settings file, the staged base, the harness grant, the hook events, the
 // commands and waits), so any such change shows as a fixture diff. It is the set-up with no
 // environment overrides (WAIT_MS, SJSON, HJSON and the rest change a run, by design). Regenerate
 // after an intended change, and say why in the commit:
@@ -39,8 +39,8 @@ describe('mock-cli-probe scenario set-ups', () => {
     expect(withListener).toEqual(['hot-endpoint-move']);
   });
 
-  it('give every chained command a bypass-mode base', () => {
-    const bad = Object.entries(listed()).filter(([, v]) => 'chain' in v && v.chain && v.stagedBase.permissions.defaultMode !== 'bypassPermissions').map(([k]) => k);
+  it('start every chained command with the CLI in bypass mode', () => {
+    const bad = Object.entries(listed()).filter(([, v]) => 'chain' in v && v.chain && v.userSettingsFile?.permissions.defaultMode !== 'bypassPermissions').map(([k]) => k);
     expect(bad).toEqual([]);
   });
 });
