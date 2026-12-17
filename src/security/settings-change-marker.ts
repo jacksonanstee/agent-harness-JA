@@ -48,7 +48,7 @@ import type { SettingsChange, SettingsChangeKind } from './settings-snapshot.js'
  * still replace a lock another waiter has just taken, and one concurrent
  * entry may then be lost; a claim file left by a waiter that died is never
  * cleared, after which every update waits and writes without the lock.
- * Both are tracked with the process-group follow-up. A writer that cannot get the lock within `MARKER_LOCK_WAIT_MS`
+ * Both are tracked with the process-group follow-up, #269. A writer that cannot get the lock within `MARKER_LOCK_WAIT_MS`
  * writes anyway, since a marker that may lose a concurrent entry is better
  * than no marker. What this does not cover: a holder that is alive but
  * stalled for longer than the stale time can finish after its lock was
