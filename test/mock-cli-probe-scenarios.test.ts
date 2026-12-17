@@ -27,7 +27,12 @@ function listed(): Record<string, ScenarioSetUp> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const r = spawnSync(process.execPath, [PROBE, '--list', '--json'], { cwd: ROOT, env, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`mock-cli-probe --list --json exited ${String(r.status)}: ${r.stderr}`);
-  return JSON.parse(r.stdout) as Record<string, ScenarioSetUp>;
+  try {
+    return JSON.parse(r.stdout) as Record<string, ScenarioSetUp>;
+  } catch {
+    // Anything the probe prints to stdout besides the JSON (a stray warning) lands here.
+    throw new Error(`mock-cli-probe --list --json printed more than JSON: ${r.stdout.slice(0, 200)}`);
+  }
 }
 
 describe('mock-cli-probe scenario set-ups', () => {
