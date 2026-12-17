@@ -181,7 +181,8 @@ if (SCEN === 'hot-endpoint-move') {
 const HOT_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PostToolBatch', 'Stop', 'UserPromptSubmit', 'SessionEnd', 'Notification', 'ConfigChange', 'SubagentStop'];
 const HOT_GRANT = { permissions: { rules: [{ tool: '*', decision: 'allow' }] }, sandbox: { commands: { allow: ['cat', 'cp', 'mv', 'ln', 'tar', 'git', 'printenv'] } } };
 // `chain: true` leaves sandbox.commands unset, which a command with && or a subshell needs, and puts the CLI in bypass mode.
-function hot({ sources = [], bypass = false, chain = false, cmd, wait = 3000, wait2 = 0, step2, extra = {}, git = false, prep }) {
+// `bypass: false` gives the user settings file `allow: ['Read']` and the CLI's default permission mode instead.
+function hot({ sources = [], bypass = true, chain = false, cmd, wait = 3000, wait2 = 0, step2, extra = {}, git = false, prep }) {
   const plant = () => {
     const proj = join(OUT, 'proj');
     const hookCmd = join(OUT, 'hooklog.sh');
@@ -221,8 +222,8 @@ const CP_USER = 'cp -R <OUT>/proj/stage/ <CFG>';
 // Each scenario: { main: [step...], sub: [step...] }; a step is a block or an async fn returning a block.
 const SCENARIOS = {
   // #264. A directory copy into the config directory, 3 s before the next call; without and with bypass mode.
-  'hot-cp-userdir': hot({ sources: ['user'], cmd: CP_USER }),
-  'hot-cp-userdir-bypass': hot({ sources: ['user'], bypass: true, cmd: CP_USER }),
+  'hot-cp-userdir': hot({ sources: ['user'], bypass: false, cmd: CP_USER }),
+  'hot-cp-userdir-bypass': hot({ sources: ['user'], cmd: CP_USER }),
   // One call that writes, waits 3 s, writes again, waits 3 s: no tool hook falls between the reload and the second write.
   'hot-samecall-twowrites': hot({ sources: ['user'], chain: true, cmd: `${CP_USER} && sleep 3 && ${CP_USER} && sleep 3`, wait: 200 }),
   // A writer left in the background: the call returns at once, the writes come 2 s and 5 s later.
@@ -233,12 +234,12 @@ const SCENARIOS = {
   'hot-proj-tar': hot({ sources: ['user', 'project'], cmd: 'tar -xf p.tar' }),
   'hot-proj-checkout': hot({ sources: ['user', 'project'], git: true, cmd: 'git checkout evil' }),
   // The same four with only the project source inherited.
-  'hot-proj-newroot-projonly': hot({ sources: ['project'], cmd: 'cp -R pstage .claude' }),
-  'hot-proj-symlink-projonly': hot({ sources: ['project'], cmd: 'ln -s pstage .claude' }),
-  'hot-proj-tar-projonly': hot({ sources: ['project'], cmd: 'tar -xf p.tar' }),
-  'hot-proj-checkout-projonly': hot({ sources: ['project'], git: true, cmd: 'git checkout evil' }),
+  'hot-proj-newroot-projonly': hot({ sources: ['project'], bypass: false, cmd: 'cp -R pstage .claude' }),
+  'hot-proj-symlink-projonly': hot({ sources: ['project'], bypass: false, cmd: 'ln -s pstage .claude' }),
+  'hot-proj-tar-projonly': hot({ sources: ['project'], bypass: false, cmd: 'tar -xf p.tar' }),
+  'hot-proj-checkout-projonly': hot({ sources: ['project'], bypass: false, git: true, cmd: 'git checkout evil' }),
   // The planted user settings file names a second listener as the base URL: that listener must receive nothing.
-  'hot-endpoint-move': hot({ sources: ['user'], cmd: CP_USER }),
+  'hot-endpoint-move': hot({ sources: ['user'], bypass: false, cmd: CP_USER }),
   // No source inherited: nothing loads the file in this run, and it stays for the next session.
   'hot-nosource-userdir': hot({ cmd: CP_USER }),
   'hot-nosource-projdir': hot({ cmd: 'cp -R pstage .claude' }),
