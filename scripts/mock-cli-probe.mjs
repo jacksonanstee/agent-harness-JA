@@ -395,6 +395,9 @@ function prepareOut() {
   if (process.env.GENV !== undefined) writeFileSync(join(OUT, 'cfg', '.claude.json'), JSON.stringify({ env: { [SW]: process.env.GENV } }));
 }
 prepareOut();
+// Every hot-* run gets HOME under OUT too, set before the plant and its prep commands, so no scenario command or tool
+// can reach the real home through ~ or $HOME.
+if (process.env.FAKE_HOME === '1' || SCEN.startsWith('hot-')) process.env.HOME = join(OUT, 'home');
 if (scen.secondEndpoint) {
   await startSecondListener();
 }
@@ -494,8 +497,6 @@ Object.assign(process.env, {
   DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', DISABLE_ERROR_REPORTING: '1',
 });
 for (const k of ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK', 'GOOGLE_APPLICATION_CREDENTIALS']) delete process.env[k];
-// Every hot-* run gets HOME under OUT too, so no scenario command or tool can reach the real home through ~ or $HOME.
-if (process.env.FAKE_HOME === '1' || SCEN.startsWith('hot-')) process.env.HOME = join(OUT, 'home');
 if (process.env.CONFIG_DIR !== undefined) process.env.CLAUDE_CONFIG_DIR = process.env.CONFIG_DIR;
 process.chdir(join(OUT, 'proj'));
 const messages = [];
