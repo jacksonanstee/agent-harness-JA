@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -34,6 +36,23 @@ function listed(): Record<string, ScenarioSetUp> {
     throw new Error(`mock-cli-probe --list --json printed more than JSON: ${r.stdout.slice(0, 200)}`);
   }
 }
+
+describe('mock-cli-probe refused run', () => {
+  // A refused run must write nothing: settings written at load time were once wiped before the run, or crashed on a
+  // fresh OUT, and a directory left without the probe's marker makes the next run refuse that OUT.
+  it('exits 2 and creates no output directory, with every settings variable set', () => {
+    const base = mkdtempSync(join(tmpdir(), 'mock-cli-probe-refused-'));
+    const out = join(base, 'out');
+    try {
+      const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), SCEN: 'no-such-scenario', OUT: out,
+        SOURCES: 'user', SENV: '1', PENV: '1', LENV: '1', GENV: '1', SJSON: '{}', HJSON: '{}' };
+      const r = spawnSync(process.execPath, [PROBE], { cwd: ROOT, env, encoding: 'utf8' });
+      expect({ status: r.status, created: existsSync(out) }, r.stderr).toEqual({ status: 2, created: false });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('mock-cli-probe scenario set-ups', () => {
   it('match the pinned fixture exactly', () => {
