@@ -6,10 +6,11 @@ import { describe, expect, it } from 'vitest';
 
 // #264 post-merge review (17/12/2026). docs/security-model.md R-31 states each hot-* scenario's
 // set-up (bypass or not, which sources, which one starts the second listener) as evidence, and a
-// changed default in the probe's hot() factory once moved every non-chain row that did not set
-// it out of bypass mode without a line of the scenario table changing. This pins the EFFECTIVE
-// set-up the probe prints (the user settings file, the staged base, the harness grant, the hook events, the
-// commands and waits), so any such change shows as a fixture diff. It is the set-up with no
+// changed default in the probe's hot() factory once moved every non-chain row that inherits the
+// user source and did not set it out of bypass mode without a line of the scenario table
+// changing. This pins the EFFECTIVE set-up the probe prints (the user settings file, the staged
+// base, the harness grant, the hook events, the commands and waits), so any such change shows as
+// a fixture diff. It is the set-up with no
 // environment overrides (WAIT_MS, SJSON, HJSON and the rest change a run, by design). Regenerate
 // after an intended change, and say why in the commit:
 //   node scripts/mock-cli-probe.mjs --list --json > test/fixtures/mock-cli-probe-scenarios.json
