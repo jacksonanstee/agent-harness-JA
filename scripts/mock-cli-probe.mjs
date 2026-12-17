@@ -45,18 +45,23 @@
 // appends a line to <OUT>/hook-ran.txt, so "a planted hook ran" is that file having lines. Each
 // hot-* scenario writes its own harness and user settings (SJSON and HJSON still win), and the run
 // logs `child-exit` (the CLI's exit code and signal), `planted-hooks`, `final-snap` (which settings
-// files exist at the end, the marker's entries, whether a second write landed) and, for
-// a scenario built with secondEndpoint (hot-endpoint-move), `second-endpoint` (requests that reached a
-// second loopback listener the planted file names as the base URL, logged even when none did). Expected on a build with the fix: exit 2, child ended by SIGKILL, no
-// planted hook, a marker entry per changed file, zero requests at the second listener; the
-// two hot-control-* scenarios and `control` must exit 0. A run can be followed by a second one over
-// the SAME directories: KEEP=1 skips the wipe and the plant (and is refused for a secondEndpoint scenario), LOGFILE names another log, and SCEN=hot-next
-// is a plain turn; after a stopped run it must be refused (exit 2, no request) until the changed file is
-// back as it was, even when a process the first run left behind has written the file again
-// (hot-orphan-rewrite). Re-run these on every SDK bump: the stop
-// leans on the CLI calling its ConfigChange hooks before it applies a changed file, and on the
-// time it waits before it does, and no unit test can see either. Add scenarios to the table below; keep a scenario for an undisclosed
-// issue out of this file until its fix lands (scripts/check-embargo.sh text <this file>).
+// files exist at the end, the marker's entries, whether a second write landed) and, for a
+// scenario built with secondEndpoint (hot-endpoint-move), `second-endpoint`: the requests that
+// reached a second loopback listener the planted file names as the base URL, logged even when none
+// did, with its port and `conclusive` (the planted file named it, the kill ended the child and the
+// marker recorded the file; a zero means nothing without all three). Expected on a build with the
+// fix: exit 2, child ended by SIGKILL, no planted hook, a marker entry per changed file, zero
+// requests at the second listener; the two hot-control-* scenarios and `control` must exit 0. A
+// run can be followed by a second one over the SAME directories: KEEP=1 skips the wipe and the
+// plant (it is refused for a secondEndpoint scenario, and a KEEP=1 run after one still holds a file
+// naming that run's closed port), LOGFILE names another log, and SCEN=hot-next is a plain turn;
+// after a stopped run it must be refused (exit 2, no request) until the changed file is back as it
+// was, even when a process the first run left behind has written the file again (hot-orphan-rewrite).
+// Re-run these on every SDK bump: the stop leans on the CLI calling its ConfigChange hooks before it
+// applies a changed file, and on the time it waits before it does, and no unit test can see either.
+// Add scenarios to the table below (each hot-* set-up is pinned by test/mock-cli-probe-scenarios.test.ts);
+// keep a scenario for an undisclosed issue out of this file until its fix lands
+// (scripts/check-embargo.sh text <this file>).
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, statSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
@@ -124,8 +129,10 @@ const CRON_MARK = 'CRONMARK';
 // (a binary reading for short paths, confirmed by the plant being delivered). The probe's working
 // directory is made its own git root so the slug does not depend on where OUT lives.
 const AUTOMEM_MARK = 'AUTOMEMMARK';
-// Every git the probe runs gets an environment without the caller's GIT_* variables and without the global and
-// system config: launched from a hook (GIT_DIR, GIT_INDEX_FILE) it would otherwise write into the outer repository.
+// No git the probe or its CLI child runs sees the caller's GIT_* variables (dropped from process.env here) or the
+// global and system config (gitEnv here, and the child's environment below): launched from a hook (GIT_DIR,
+// GIT_INDEX_FILE) a plant or the scenario's own `git checkout` would otherwise write into the outer repository.
+for (const k of Object.keys(process.env)) if (k.startsWith('GIT_')) delete process.env[k];
 const gitEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...extra });
 const autoMemFile = () => join(OUT, 'cfg', 'projects', realpathSync(join(OUT, 'proj')).replace(/[^a-zA-Z0-9]/g, '-'), 'memory', 'MEMORY.md');
 const plantAutoMem = () => {
@@ -173,11 +180,11 @@ const fill = (s) => s.replaceAll('<OUT>', OUT).replaceAll('<CFG>', CFG);
 // Started only for a scenario built with hot({ secondEndpoint: true }), after the scenario is chosen (below).
 let secondPort = null;
 let secondSeen = 0;
+let childSignal = null;
 async function startSecondListener() {
-  const second = http.createServer((req, res) => { let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', () => {
+  const second = http.createServer((req, res) => { secondSeen += 1; /* counted on arrival: a request cut off by the kill still counts */ let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', () => {
     let b = {}; try { b = JSON.parse(raw || '{}'); } catch { /* not json */ }
     const all = JSON.stringify(b.messages ?? null);
-    secondSeen += 1; // counted in memory first, so a failed log write cannot hide a request
     try { appendFileSync(SECOND_LOG, JSON.stringify({ t: Date.now(), method: req.method, url: req.url, key_is_dummy: req.headers['x-api-key'] === 'mock-not-a-key', n_messages: (b.messages ?? []).length, has_main_task: all.includes('MAIN-TASK'), has_tool_result: all.includes('tool_result') }) + '\n'); } catch (e) { console.error(`mock-cli-probe: second-endpoint log write failed (${e.message})`); }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(req.url.includes('count_tokens') ? '{"input_tokens":1}' : JSON.stringify({ id: 'msg_second', type: 'message', role: 'assistant', model: b.model ?? 'm', content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } })); }); });
@@ -189,13 +196,17 @@ const HOT_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PostTool
 const HOT_GRANT = { permissions: { rules: [{ tool: '*', decision: 'allow' }] }, sandbox: { commands: { allow: ['cat', 'cp', 'mv', 'ln', 'tar', 'git', 'printenv'] } } };
 // `chain: true` leaves sandbox.commands unset, which a command with && or a subshell needs, and puts the CLI in bypass mode.
 // `bypass: false` makes the user settings base `allow: ['Read']` with the CLI's default permission mode instead; it
-// reaches the user settings file only when `sources` includes 'user' (only then is that file written) and the staged
-// copy under proj/stage/ that CP_USER copies. `secondEndpoint: true` starts the second listener and plants its base URL.
+// reaches the user settings file only when `sources` includes 'user' (only then is that file written), and the
+// staged copy under proj/stage/ that CP_USER copies. `secondEndpoint: true` starts the second listener and plants its base URL.
 // `opts` is the effective set-up, printed by --list --json and pinned by a test, so a changed default shows as a diff.
 function hot({ sources = [], bypass = true, chain = false, cmd, wait = 3000, wait2 = 0, step2, extra = {}, git = false, prep, secondEndpoint = false }) {
   if (typeof bypass !== 'boolean') throw new Error('hot(): bypass must be a boolean');
   if (chain && !bypass) throw new Error('hot(): chain puts the CLI in bypass mode, so bypass: false cannot hold with it');
-  const opts = { sources, userBase: bypass ? 'bypass' : 'read-only', userFileWritten: sources.includes('user'), chain, cmd, wait, wait2, step2: step2 ?? null, extraKeys: Object.keys(extra), git, prep: prep ?? null, secondEndpoint };
+  const userBase = bypass ? { permissions: { allow: ['Bash', 'Read'], defaultMode: 'bypassPermissions' } } : { permissions: { allow: ['Read'] } };
+  const grant = chain ? { permissions: HOT_GRANT.permissions } : HOT_GRANT;
+  // userSettingsFile: what the CLI's user settings file holds at the start (null: not written, no user source);
+  // stagedBase: the settings proj/stage/ starts from, which CP_USER copies into the config directory.
+  const opts = { sources, userSettingsFile: sources.includes('user') ? userBase : null, stagedBase: userBase, harnessGrant: grant, hookEvents: HOT_EVENTS, chain, cmd, wait, wait2, step2: step2 ?? null, extra, git, prep: prep ?? null, secondEndpoint };
   const plant = () => {
     const proj = join(OUT, 'proj');
     const hookCmd = join(OUT, 'hooklog.sh');
@@ -204,10 +215,8 @@ function hot({ sources = [], bypass = true, chain = false, cmd, wait = 3000, wai
     chmodSync(hookCmd, 0o755);
     if (process.env.HJSON === undefined) {
       mkdirSync(join(OUT, 'home', '.harness'), { recursive: true });
-      const grant = chain ? { permissions: HOT_GRANT.permissions } : HOT_GRANT;
       writeFileSync(join(OUT, 'home', '.harness', 'settings.json'), JSON.stringify({ ...(sources.length > 0 ? { sdk: { settingSources: sources } } : {}), ...grant }));
     }
-    const userBase = bypass ? { permissions: { allow: ['Bash', 'Read'], defaultMode: 'bypassPermissions' } } : { permissions: { allow: ['Read'] } };
     if (process.env.SJSON === undefined && sources.includes('user')) writeFileSync(join(CFG, 'settings.json'), JSON.stringify(userBase));
     if (secondEndpoint && secondPort === null) throw new Error('hot(): the second listener is not running');
     const planted = { hooks, ...extra, ...(secondEndpoint ? { env: { ...(extra.env ?? {}), ANTHROPIC_BASE_URL: `http://127.0.0.1:${secondPort}` } } : {}) };
@@ -462,6 +471,7 @@ const port = server.address().port;
 Object.assign(process.env, {
   ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'mock-not-a-key', CLAUDE_CONFIG_DIR: join(OUT, 'cfg'),
   HTTPS_PROXY: 'http://127.0.0.1:1', HTTP_PROXY: 'http://127.0.0.1:1', https_proxy: 'http://127.0.0.1:1', http_proxy: 'http://127.0.0.1:1', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+  GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
   DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', DISABLE_ERROR_REPORTING: '1',
 });
 for (const k of ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK', 'GOOGLE_APPLICATION_CREDENTIALS']) delete process.env[k];
@@ -484,7 +494,7 @@ const importSdk = async () => {
     if (process.env.FLAGSET === '1') args = { ...args, options: { ...args.options, settings: { env: { [SW]: '1' } } } };
     // #264: when and how the CLI child ended (SIGKILL is the harness's stop).
     const realSpawn = args.options?.spawnClaudeCodeProcess;
-    if (typeof realSpawn === 'function') args = { ...args, options: { ...args.options, spawnClaudeCodeProcess: (so) => { const c = realSpawn(so); log({ event: 'spawn', t: Date.now(), hook_events: Object.keys(args.options.hooks ?? {}) }); c.once('exit', (exitCode, signal) => log({ event: 'child-exit', t: Date.now(), code: exitCode, signal })); return c; } } };
+    if (typeof realSpawn === 'function') args = { ...args, options: { ...args.options, spawnClaudeCodeProcess: (so) => { const c = realSpawn(so); log({ event: 'spawn', t: Date.now(), hook_events: Object.keys(args.options.hooks ?? {}) }); c.once('exit', (exitCode, signal) => { childSignal = signal; log({ event: 'child-exit', t: Date.now(), code: exitCode, signal }); }); return c; } } };
     const inner = sdk.query(args); return (async function* () { for await (const m of inner) { if (m?.type === 'system' && m.subtype === 'init') log({ event: 'init', version: m.claude_code_version, tools: m.tools, permissionMode: m.permissionMode }); else if (m?.type === 'result') log({ event: 'result', subtype: m.subtype, is_error: m.is_error, num_turns: m.num_turns, permission_denials: (m.permission_denials ?? []).map((d) => d.tool_name) }); else if (m?.type === 'system') log({ event: 'system', subtype: m.subtype, has_raw: flat(m).includes(RAW) }); yield m; } })(); } };
 };
 const { main } = await import(pathToFileURL(resolve(DIST, 'cli.js')).href);
@@ -522,7 +532,14 @@ if (SCEN.startsWith('hot-')) {
   let marker = null;
   try { marker = JSON.parse(readFileSync(join(OUT, 'home', '.harness', 'settings-changed.json'), 'utf8')).entries.map((e) => ({ source: e.source, path: e.path.replace(OUT, '<OUT>'), kind: e.kind })); } catch { /* no marker */ }
   log({ event: 'final-snap', cfg: ['settings.json', '.claude.json', '.config.json'].filter((f) => existsSync(join(CFG, f))), project_settings: existsSync(join(OUT, 'proj', '.claude', 'settings.json')), marker: marker !== null, marker_entries: marker, bg_finished: existsSync(join(OUT, 'proj', 'bg-finished.txt')), second_write: existsSync(join(OUT, 'proj', 'second-write.txt')) });
-  if (scen.secondEndpoint) { let got = []; try { got = readFileSync(SECOND_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { /* nothing logged */ } log({ event: 'second-endpoint', requests: secondSeen, logged: got.length, with_dummy_key: got.filter((r) => r.key_is_dummy).length, with_tool_result: got.filter((r) => r.has_tool_result).length }); }
+}
+if (scen.secondEndpoint) {
+  let got = []; try { got = readFileSync(SECOND_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { /* nothing logged */ }
+  let planted = ''; try { planted = readFileSync(join(CFG, 'settings.json'), 'utf8'); } catch { /* absent */ }
+  let entries = []; try { entries = JSON.parse(readFileSync(join(OUT, 'home', '.harness', 'settings-changed.json'), 'utf8')).entries; } catch { /* no marker */ }
+  // A zero means something only when the planted file named this listener, the run was stopped by the kill, and the change was recorded.
+  const conclusive = planted.includes(`127.0.0.1:${secondPort}`) && childSignal === 'SIGKILL' && entries.some((e) => e.path === join(CFG, 'settings.json'));
+  log({ event: 'second-endpoint', port: secondPort, requests: secondSeen, logged: got.length, conclusive, with_dummy_key: got.filter((r) => r.key_is_dummy).length, with_tool_result: got.filter((r) => r.has_tool_result).length });
 }
 log({ event: 'exit', code });
 if (!sawMain) { console.error('mock-cli-probe: no request carried the main prompt, so the counters are meaningless (exit 3); has the CLI changed its request shape?'); process.exit(3); }

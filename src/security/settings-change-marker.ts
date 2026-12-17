@@ -50,10 +50,9 @@ import type { SettingsChange, SettingsChangeKind } from './settings-snapshot.js'
  * cleared, after which every update waits and writes without the lock.
  * Both are tracked with the process-group follow-up, #269. A writer that
  * cannot get the lock within `MARKER_LOCK_WAIT_MS` writes anyway, since a
- * marker that may lose a concurrent entry is better
- * than no marker. What this does not cover: a holder that is alive but
- * stalled for longer than the stale time can finish after its lock was
- * taken over.
+ * marker that may lose a concurrent entry is better than no marker. What
+ * this does not cover: a holder that is alive but stalled for longer than
+ * the stale time can finish after its lock was taken over.
  *
  * The marker never drops an entry. Past `SETTINGS_CHANGE_MARKER_MAX_ENTRIES`
  * it is still written whole, a reader takes it as unreadable, and every run
