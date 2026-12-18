@@ -310,7 +310,7 @@ const STOPPING_SOURCES: Readonly<Record<string, SettingsEnvSource>> = Object.fre
   local_settings: 'local',
   policy_settings: 'managed',
 });
-/** The one source that does not stop the run: left to a follow-up (owner ruling 3). */
+/** The one source that does not stop the run: left to a follow-up, #270 (owner ruling 3). */
 const SKILLS_SOURCE = 'skills';
 const SOURCE_NAME = /^[a-z_]{1,40}$/u;
 const MAX_REPORTED_PATH_CHARS = 4096;
