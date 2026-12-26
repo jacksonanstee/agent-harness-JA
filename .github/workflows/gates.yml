@@ -1,0 +1,173 @@
+name: Gates
+
+# THE single definition of the gate sequence. Called by ci.yml (every PR and
+# push to main) and by publish.yml (every release). Extracted per ADR-0022
+# residual R6, which fired when the docs-links gate was added to ci.yml and
+# not to the publish build job: the deploy path was running strictly fewer
+# checks than PR CI. One definition means that can no longer happen.
+#
+# INVARIANT: workflow_call is the only trigger. This is not directly
+# dispatchable and must not gain `push`, `pull_request` or `workflow_dispatch`.
+#
+# INVARIANT: callers must never pass `secrets: inherit`. These jobs execute
+# dependency code (npm ci, build, test); handing them every repo secret would
+# undo the whole point of the V20 two-job split in publish.yml.
+#
+# INVARIANT: callers reference this file as `./.github/workflows/gates.yml`.
+# A local `./` reference resolves to the SAME commit as the caller, so there is
+# no movable ref to pin. Do not "harden" it to an owner/repo@sha form: that
+# would freeze the gates at a foreign commit and reintroduce a ref-confusion
+# surface that the same-commit property does not have.
+
+on:
+  workflow_call:
+    inputs:
+      node-versions:
+        description: 'JSON array of Node major versions to run the build/test matrix on.'
+        type: string
+        default: '["20","22"]'
+      upload-dist:
+        description: 'Upload dist/ as a run-scoped artifact. Only the publish path needs this.'
+        type: boolean
+        default: false
+
+# Least privilege. A called workflow can only ever DOWNGRADE the permissions
+# the calling job holds, never elevate them, so these jobs cannot obtain
+# id-token: write even if this file asked for it. That is what keeps every
+# line of dependency code out of OIDC token scope.
+permissions:
+  contents: read
+
+jobs:
+  # Node-version-independent, needs no install or build. Its own job so a
+  # broken doc link is reported in seconds rather than behind a full install.
+  docs-links:
+    runs-on: ubuntu-latest
+    # The docs gates scan attacker-influenced text from a cloned PR (fork PRs
+    # included). Each recogniser is linear and every line is capped, but a
+    # gate that is somehow slow must fail this job, not hold the runner for
+    # the 360-minute default and every PR queued behind it (issue #89).
+    # build-test, which runs the PR's own code, carries its own bound below.
+    timeout-minutes: 10
+    steps:
+      # Actions pinned by full commit SHA (supply-chain hardening): a moved tag
+      # cannot silently swap the action out from under a run. This file is on
+      # the publish critical path, so it inherits publish.yml's pin discipline
+      # rather than ci.yml's previous tag pinning.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Docs link gate
+        run: bash scripts/check-links.sh
+
+      # Structural and derived-constant facts about the docs (issue #61). Sits
+      # in THIS job rather than build-test because it needs no install: a table
+      # row that renders as a paragraph is reported in seconds. Workflow-only
+      # and absent from prepublishOnly, which decision 4's directional
+      # invariant permits (the workflow may be stricter, never looser) and
+      # which check-links already did before this gate existed.
+      - name: Docs structure gate
+        run: bash scripts/check-docs.sh
+
+      # Derived corpus constants (issue #89): every recognised corpus figure a
+      # live doc states (shapes and limits: the script header) is re-derived
+      # from eval/redteam/baseline.json's rows. Same job
+      # as the structure gate for the same reason: no install, and the node
+      # on the runner image is enough. Workflow-only, like check-docs.
+      - name: Docs corpus-number gate
+        run: node scripts/check-corpus-numbers.mjs
+
+  build-test:
+    runs-on: ubuntu-latest
+    # This job runs the PR's own code (npm ci, build, the suite, the red-team
+    # gate) across the Node matrix, so a hang in any of it must fail the job
+    # rather than hold the runner for the 360-minute default and every PR
+    # queued behind it (issue #121). The bound is per matrix leg. Across the
+    # last 40 green CI runs a leg took 104 to 299 s on Node 20 and 37 to 476 s
+    # on Node 22 (p95 229 s and 182 s), so 15 minutes is about twice the
+    # slowest leg seen and about four times the p95: slack for a cold npm
+    # cache or a slow runner, not for a hang. Raise it with a measurement, not
+    # a guess (ADR-0022, amendment 2026-10-11).
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node-version: ${{ fromJSON(inputs.node-versions) }}
+    steps:
+      # Fail fast on a caller misconfiguration rather than at upload time.
+      # Artifacts are immutable and run-scoped, so two matrix legs uploading
+      # the name 'dist' collide with a 409 — loud, but only after the full
+      # install/build/test, and on the publish path that means mid-release.
+      # The fix is never `overwrite: true`: that restores mutability and a real
+      # last-writer-wins race, which would break the unforgeability argument
+      # the publish job's download step depends on.
+      # LEGS comes in via env rather than being interpolated into the script
+      # body. It is a GitHub-computed integer and not attacker-influenced, so
+      # this is hygiene rather than a fix: it keeps "nothing is ever
+      # interpolated into a run: body" true of every workflow in this repo,
+      # which makes the rule greppable instead of case-by-case.
+      - name: 'Guard: upload-dist requires a single-version matrix'
+        if: ${{ inputs.upload-dist && strategy.job-total != 1 }}
+        env:
+          LEGS: ${{ strategy.job-total }}
+        run: |
+          echo "upload-dist=true with $LEGS matrix legs would race on the 'dist' artifact name" >&2
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # ORDERING IS LOAD-BEARING: build before test before redteam.
+      # src/exports-map.test.ts resolves against dist/ and deliberately does not
+      # skip when dist/ is missing (a skipped gate reads green, DEC-0016), so it
+      # needs the build first. src/eval/redteam/baseline-e2e.test.ts documents
+      # that `npm test` running before the redteam gate is what makes the vitest
+      # e2e the first failure surface on baseline drift, with the CLI second.
+      # src/ci-drift.test.ts pins this order mechanically. Every gate is its own
+      # step so a failure is legible in the Actions log at a glance.
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      # The one derived constant in the docs that is a property of the SUITE
+      # rather than of the filesystem, so it cannot live in the docs job. After
+      # Test because it runs the suite itself; a failure here means README's
+      # count drifted, which is what happened on 2026-08-04.
+      - name: Derived test-count gate
+        run: npm run check:testcount
+
+      - name: Red-team gate
+        run: node dist/cli.js redteam
+
+      - name: Demo
+        run: node examples/demo.mjs
+
+      # The only channel from the gates to the publish job. Retention outlives a
+      # plausible manual-approval delay on the npm-publish environment: if the
+      # artifact expires before an approver clicks, download-artifact fails and
+      # the release has to be re-run in full. Keep this comfortably longer than
+      # the approval SLA if required reviewers are ever enabled.
+      - name: Upload built dist
+        if: ${{ inputs.upload-dist }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5

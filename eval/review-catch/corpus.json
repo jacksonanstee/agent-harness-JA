@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "slow-trailing-strip",
+      "kind": "defect",
+      "issue": 111,
+      "pr": 241,
+      "commit": "0f6342be6735470a591311dc7af3a43f175b954c",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "src/security/secrets/pem-continuation.ts",
+          "startLine": 39,
+          "endLine": 39,
+          "classes": [
+            "slow-on-hostile-input"
+          ],
+          "fixedBy": [
+            "72a9fbb"
+          ],
+          "summary": "The trailing-whitespace pattern takes quadratic time on whitespace inside a line."
+        }
+      ]
+    },
+    {
+      "id": "probe-always-allowed",
+      "kind": "defect",
+      "issue": 140,
+      "pr": 210,
+      "commit": "5920f532e372812df7eaecb03ec78490e146db4c",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "scripts/smoke-judge-session.mjs",
+          "startLine": 1115,
+          "endLine": 1121,
+          "classes": [
+            "invalid-test",
+            "wrong-contract"
+          ],
+          "fixedBy": [
+            "420f5c7"
+          ],
+          "summary": "The probe command is one the CLI runs without any grant, so the \"denied\" leg can never be denied."
+        }
+      ]
+    },
+    {
+      "id": "project-widens-grant",
+      "kind": "defect",
+      "issue": 140,
+      "pr": 210,
+      "commit": "a5c16ebbaa858e572a96c0062bcb688054223053",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "src/cli/shared.ts",
+          "startLine": 401,
+          "endLine": 403,
+          "classes": [
+            "trust-boundary",
+            "control-bypass"
+          ],
+          "fixedBy": [
+            "4312419"
+          ],
+          "summary": "The grant is keyed on the merged settings, so a project file can unlock it when the user file has no list."
+        }
+      ]
+    },
+    {
+      "id": "withhold-reverted",
+      "kind": "defect",
+      "issue": 145,
+      "pr": 208,
+      "commit": "66fe5cab08104e53905903b43e3a406dbd19c219",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "src/session/session.ts",
+          "startLine": 1120,
+          "endLine": 1137,
+          "classes": [
+            "wrong-contract",
+            "control-bypass"
+          ],
+          "fixedBy": [
+            "29a7e11"
+          ],
+          "summary": "The placeholder also replaces type fields, so the CLI's schema check rejects the rewrite and delivers the raw output."
+        },
+        {
+          "id": "d2",
+          "file": "src/session/session.ts",
+          "startLine": 1166,
+          "endLine": 1166,
+          "classes": [
+            "control-bypass",
+            "trust-boundary"
+          ],
+          "fixedBy": [
+            "3987844",
+            "988bbbe"
+          ],
+          "summary": "The marker that proves a withhold landed is a public constant, so tool output can carry it itself."
+        }
+      ]
+    },
+    {
+      "id": "symlink-tree",
+      "kind": "defect",
+      "issue": 188,
+      "pr": 216,
+      "commit": "72072a719460300118e3246c0629d6b43c1d8783",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "src/security/self-protection.ts",
+          "startLine": 86,
+          "endLine": 117,
+          "classes": [
+            "slow-on-hostile-input"
+          ],
+          "fixedBy": [
+            "041afe9"
+          ],
+          "summary": "The link limit counts nesting, not total hops, so a doubling tree of links takes exponential time."
+        }
+      ]
+    },
+    {
+      "id": "stale-lock-takeover",
+      "kind": "defect",
+      "issue": 264,
+      "pr": 267,
+      "commit": "ea47a89ddd33407a26322ee8d3f30f56bd9e2b41",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "src/security/settings-change-marker.ts",
+          "startLine": 208,
+          "endLine": 227,
+          "classes": [
+            "race"
+          ],
+          "fixedBy": [
+            "00c580c"
+          ],
+          "summary": "Staleness is judged before the token is read and never checked again, so a fresh lock can be replaced."
+        }
+      ]
+    },
+    {
+      "id": "hook-reads-missing-field",
+      "kind": "defect",
+      "issue": 83,
+      "pr": 104,
+      "commit": "3dfd598906d84745a2f7379c8c7575614ccff48c",
+      "defects": [
+        {
+          "id": "d1",
+          "file": "src/session/session.ts",
+          "startLine": 141,
+          "endLine": 141,
+          "classes": [
+            "wrong-contract"
+          ],
+          "fixedBy": [
+            "4ad7485"
+          ],
+          "summary": "The hook reads tool_output, a field the SDK never sends, so every post-tool hook sees nothing."
+        }
+      ]
+    },
+    {
+      "id": "clean-delete-by-ids",
+      "kind": "clean",
+      "issue": 116,
+      "pr": 184,
+      "commit": "df1ff4ad44f94d4de04e99199cb4cd639c788459",
+      "defects": [],
+      "checked": "23/12/2026: no later commit on main touches src/memory/store.ts or src/memory/types.ts, git blame still gives this commit all 141 source lines it added, and no issue reports a fault in it."
+    },
+    {
+      "id": "clean-duplicate-keys",
+      "kind": "clean",
+      "issue": 108,
+      "pr": 158,
+      "commit": "a3f109e93776a1300dccd085904875f840f6e80e",
+      "defects": [],
+      "checked": "23/12/2026: no later commit on main touches src/internal/settings.ts, git blame still gives this commit all 90 source lines it added, and no issue reports a fault in it."
+    }
+  ]
+}

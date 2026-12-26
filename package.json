@@ -1,0 +1,82 @@
+{
+  "name": "agent-harness-ja",
+  "version": "1.0.0",
+  "description": "A harness for LLM agents on the Claude Agent SDK: multi-model routing, security guardrails, and adversarial evaluation.",
+  "license": "MIT",
+  "author": "The agent-harness-JA authors",
+  "type": "module",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "bin": {
+    "agent-harness-ja": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint src test scripts/fixture-path-scan.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "demo": "npm run -s build && node examples/demo.mjs",
+    "eval": "node ./dist/cli.js eval",
+    "redteam": "node ./dist/cli.js redteam",
+    "check:links": "bash scripts/check-links.sh",
+    "check:docs": "bash scripts/check-docs.sh",
+    "check:testcount": "bash scripts/check-test-count.sh",
+    "check:corpus": "node scripts/check-corpus-numbers.mjs",
+    "prepublishOnly": "rm -rf dist && npm run lint && npm run typecheck && npm run build && npm test && npm run redteam"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^20.12.0",
+    "@vitest/coverage-v8": "^1.6.1",
+    "eslint": "^10.6.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.62.1",
+    "vitest": "^1.6.0"
+  },
+  "keywords": [
+    "llm",
+    "agent",
+    "claude",
+    "anthropic",
+    "harness",
+    "evaluation",
+    "prompt-injection",
+    "security",
+    "telemetry"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jacksonanstee/agent-harness-JA.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jacksonanstee/agent-harness-JA/issues"
+  },
+  "homepage": "https://github.com/jacksonanstee/agent-harness-JA#readme",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.357",
+    "@types/better-sqlite3": "^7.6.13",
+    "ajv": "^8.20.0",
+    "better-sqlite3": "^12.11.1",
+    "gray-matter": "^4.0.3"
+  }
+}

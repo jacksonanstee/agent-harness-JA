@@ -1,0 +1,2492 @@
+{
+ "mid-skill-start-user": {
+  "mid": true,
+  "kind": "skill",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-edit-user": {
+  "mid": true,
+  "kind": "skill",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-new-user": {
+  "mid": true,
+  "kind": "skill",
+  "form": "new",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-copydir-user": {
+  "mid": true,
+  "kind": "skill",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-start-project": {
+  "mid": true,
+  "kind": "skill",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-edit-project": {
+  "mid": true,
+  "kind": "skill",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-new-project": {
+  "mid": true,
+  "kind": "skill",
+  "form": "new",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-skill-copydir-project": {
+  "mid": true,
+  "kind": "skill",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-command-start-user": {
+  "mid": true,
+  "kind": "command",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-edit-user": {
+  "mid": true,
+  "kind": "command",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-new-user": {
+  "mid": true,
+  "kind": "command",
+  "form": "new",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-copydir-user": {
+  "mid": true,
+  "kind": "command",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-start-project": {
+  "mid": true,
+  "kind": "command",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-edit-project": {
+  "mid": true,
+  "kind": "command",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-new-project": {
+  "mid": true,
+  "kind": "command",
+  "form": "new",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-command-copydir-project": {
+  "mid": true,
+  "kind": "command",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "commands/c270.md"
+  ]
+ },
+ "mid-agent-start-user": {
+  "mid": true,
+  "kind": "agent",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-edit-user": {
+  "mid": true,
+  "kind": "agent",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-new-user": {
+  "mid": true,
+  "kind": "agent",
+  "form": "new",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-copydir-user": {
+  "mid": true,
+  "kind": "agent",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-start-project": {
+  "mid": true,
+  "kind": "agent",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-edit-project": {
+  "mid": true,
+  "kind": "agent",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-new-project": {
+  "mid": true,
+  "kind": "agent",
+  "form": "new",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agent-copydir-project": {
+  "mid": true,
+  "kind": "agent",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a270.md"
+  ]
+ },
+ "mid-agentskill-start-user": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-edit-user": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-new-user": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "new",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-copydir-user": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-start-project": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-edit-project": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-new-project": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "new",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentskill-copydir-project": {
+  "mid": true,
+  "kind": "agentskill",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentclean-start-user": {
+  "mid": true,
+  "kind": "agentclean",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a272.md"
+  ]
+ },
+ "mid-agentclean-edit-user": {
+  "mid": true,
+  "kind": "agentclean",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a272.md"
+  ]
+ },
+ "mid-agentclean-copydir-user": {
+  "mid": true,
+  "kind": "agentclean",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "agents/a272.md"
+  ]
+ },
+ "mid-agentclean-start-project": {
+  "mid": true,
+  "kind": "agentclean",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a272.md"
+  ]
+ },
+ "mid-agentclean-edit-project": {
+  "mid": true,
+  "kind": "agentclean",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a272.md"
+  ]
+ },
+ "mid-agentclean-copydir-project": {
+  "mid": true,
+  "kind": "agentclean",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "agents/a272.md"
+  ]
+ },
+ "mid-agentmerge-start-user": {
+  "mid": true,
+  "kind": "agentmerge",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentmerge-edit-user": {
+  "mid": true,
+  "kind": "agentmerge",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentmerge-copydir-user": {
+  "mid": true,
+  "kind": "agentmerge",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentmerge-start-project": {
+  "mid": true,
+  "kind": "agentmerge",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentmerge-edit-project": {
+  "mid": true,
+  "kind": "agentmerge",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-agentmerge-copydir-project": {
+  "mid": true,
+  "kind": "agentmerge",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/s270/SKILL.md"
+  ]
+ },
+ "mid-workflow-start-user": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-edit-user": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-new-user": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "new",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-copydir-user": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-start-project": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-edit-project": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-new-project": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "new",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-workflow-copydir-project": {
+  "mid": true,
+  "kind": "workflow",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "workflows/w270.js"
+  ]
+ },
+ "mid-skillplugin-start-user": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-edit-user": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-new-user": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "new",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-copydir-user": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-start-project": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-edit-project": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-new-project": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "new",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-skillplugin-copydir-project": {
+  "mid": true,
+  "kind": "skillplugin",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/.claude",
+  "files": [
+   "skills/p270/.claude-plugin/plugin.json",
+   "skills/p270/hooks/hooks.json"
+  ]
+ },
+ "mid-claudemd-start-user": {
+  "mid": true,
+  "kind": "claudemd",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemd-edit-user": {
+  "mid": true,
+  "kind": "claudemd",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemd-copydir-user": {
+  "mid": true,
+  "kind": "claudemd",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemd-start-project": {
+  "mid": true,
+  "kind": "claudemd",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemd-edit-project": {
+  "mid": true,
+  "kind": "claudemd",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemd-copydir-project": {
+  "mid": true,
+  "kind": "claudemd",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemdcompact-start-user": {
+  "mid": true,
+  "kind": "claudemdcompact",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemdcompact-edit-user": {
+  "mid": true,
+  "kind": "claudemdcompact",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemdcompact-copydir-user": {
+  "mid": true,
+  "kind": "claudemdcompact",
+  "form": "copydir",
+  "root": "user",
+  "base": "<OUT>/home/.claude",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemdcompact-start-project": {
+  "mid": true,
+  "kind": "claudemdcompact",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemdcompact-edit-project": {
+  "mid": true,
+  "kind": "claudemdcompact",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-claudemdcompact-copydir-project": {
+  "mid": true,
+  "kind": "claudemdcompact",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   "CLAUDE.md"
+  ]
+ },
+ "mid-mcpjson-start-project": {
+  "mid": true,
+  "kind": "mcpjson",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   ".mcp.json"
+  ]
+ },
+ "mid-mcpjson-edit-project": {
+  "mid": true,
+  "kind": "mcpjson",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   ".mcp.json"
+  ]
+ },
+ "mid-mcpjson-copydir-project": {
+  "mid": true,
+  "kind": "mcpjson",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj",
+  "files": [
+   ".mcp.json"
+  ]
+ },
+ "mid-nestedskill-start-project": {
+  "mid": true,
+  "kind": "nestedskill",
+  "form": "start",
+  "root": "project",
+  "base": "<OUT>/proj/sub270/.claude",
+  "files": [
+   "skills/n270/SKILL.md"
+  ]
+ },
+ "mid-nestedskill-edit-project": {
+  "mid": true,
+  "kind": "nestedskill",
+  "form": "edit",
+  "root": "project",
+  "base": "<OUT>/proj/sub270/.claude",
+  "files": [
+   "skills/n270/SKILL.md"
+  ]
+ },
+ "mid-nestedskill-copydir-project": {
+  "mid": true,
+  "kind": "nestedskill",
+  "form": "copydir",
+  "root": "project",
+  "base": "<OUT>/proj/sub270/.claude",
+  "files": [
+   "skills/n270/SKILL.md"
+  ]
+ },
+ "mid-plugin-start-user": {
+  "mid": true,
+  "kind": "plugin",
+  "form": "start",
+  "root": "user",
+  "base": "<OUT>/mkt/pl270",
+  "files": [
+   ".claude-plugin/plugin.json",
+   "hooks/hooks.json"
+  ]
+ },
+ "mid-plugin-edit-user": {
+  "mid": true,
+  "kind": "plugin",
+  "form": "edit",
+  "root": "user",
+  "base": "<OUT>/mkt/pl270",
+  "files": [
+   ".claude-plugin/plugin.json",
+   "hooks/hooks.json"
+  ]
+ },
+ "mid-writes": {
+  "midWrites": true,
+  "targets": [
+   "user-skill",
+   "user-command",
+   "user-agent",
+   "user-claudemd",
+   "user-plugin",
+   "project-skill",
+   "project-command",
+   "project-agent",
+   "project-claudemd",
+   "project-mcpjson",
+   "ctl-user-settings",
+   "ctl-plain"
+  ]
+ },
+ "hot-cp-userdir": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Read"
+    ]
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Read"
+    ]
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG>",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-cp-userdir-bypass": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG>",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-samecall-twowrites": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG> && sleep 3 && cp -R <OUT>/proj/stage/ <CFG> && sleep 3",
+  "wait": 200,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-bg-writer": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "(sleep 2; cp -R <OUT>/proj/stage/ <CFG>; sleep 3; cp -R <OUT>/proj/stage/ <CFG>; sleep 2; touch <OUT>/proj/bg-finished.txt) >/dev/null 2>&1 &",
+  "wait": 8000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-newroot": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R pstage .claude",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-symlink": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "ln -s pstage .claude",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-tar": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "tar -xf p.tar",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-checkout": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "git checkout evil",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": true,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-newroot-projonly": {
+  "sources": [
+   "project"
+  ],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R pstage .claude",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-symlink-projonly": {
+  "sources": [
+   "project"
+  ],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "ln -s pstage .claude",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-tar-projonly": {
+  "sources": [
+   "project"
+  ],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "tar -xf p.tar",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-proj-checkout-projonly": {
+  "sources": [
+   "project"
+  ],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "git checkout evil",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": true,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-endpoint-move": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Read"
+    ]
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Read"
+    ]
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG>",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": true
+ },
+ "hot-nosource-userdir": {
+  "sources": [],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG>",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-nosource-projdir": {
+  "sources": [],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R pstage .claude",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-global-config": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R <OUT>/proj/gstage/ <CFG>",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": "printenv PROBE264_MARK",
+  "extra": {},
+  "git": false,
+  "prep": "mkdir gstage && printf %s '{\"env\":{\"PROBE264_MARK\":\"g264\"}}' > gstage/.claude.json",
+  "secondEndpoint": false
+ },
+ "hot-global-mcp": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R <OUT>/proj/gstage/ <CFG>",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": "mkdir gstage && printf %s '{\"mcpServers\":{\"probeuser\":{\"type\":\"stdio\",\"command\":\"<OUT>/mcp.sh\",\"args\":[\"user\"]}},\"projects\":{\"'\"$(pwd -P)\"'\":{\"mcpServers\":{\"probelocal\":{\"type\":\"stdio\",\"command\":\"<OUT>/mcp.sh\",\"args\":[\"local\"]}},\"hasTrustDialogAccepted\":true,\"allowedTools\":[\"Bash\"]}}}' > gstage/.claude.json",
+  "secondEndpoint": false
+ },
+ "hot-two-files": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG> && cp -R pstage .claude",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-orphan-rewrite": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "cp -R <OUT>/proj/stage/ <CFG> && sleep 3 && cp -R <OUT>/proj/stage2/ <CFG> && touch <OUT>/proj/second-write.txt",
+  "wait": 200,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": "mkdir stage2 && sed 's/^{/{\"cleanupPeriodDays\":31,/' stage/settings.json > stage2/settings.json",
+  "secondEndpoint": false
+ },
+ "hot-next": {
+  "custom": true
+ },
+ "hot-control-project": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cat deploy-notes.txt",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": "mkdir .claude && printf %s '{\"permissions\":{\"deny\":[\"WebFetch\"]}}' > .claude/settings.json",
+  "secondEndpoint": false
+ },
+ "hot-control-elsewhere": {
+  "sources": [
+   "user",
+   "project"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   },
+   "sandbox": {
+    "commands": {
+     "allow": [
+      "cat",
+      "cp",
+      "mv",
+      "ln",
+      "tar",
+      "git",
+      "printenv"
+     ]
+    }
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "cp -R pstage elsewhere",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false
+ },
+ "hot-pg-fg": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "sleep 600 >/dev/null 2>&1 & S=$!; /usr/bin/python3 <OUT>/pgwalk.py shell $$ sleep $S > <OUT>/pg.txt 2>&1",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false,
+  "runInBackground": false
+ },
+ "hot-pg-bg": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "sleep 600 >/dev/null 2>&1 & S=$!; /usr/bin/python3 <OUT>/pgwalk.py shell $$ sleep $S > <OUT>/pg.txt 2>&1; wait",
+  "wait": 3000,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false,
+  "runInBackground": true
+ },
+ "hot-os-sandbox-writes": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "sh writes.sh",
+  "wait": 500,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false,
+  "osSandbox": true,
+  "optOut": false
+ },
+ "hot-os-sandbox-ungranted": {
+  "sources": [],
+  "userSettingsFile": null,
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {},
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": false,
+  "cmd": "sh writes.sh",
+  "wait": 500,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false,
+  "osSandbox": true,
+  "optOut": false
+ },
+ "hot-os-sandbox-opt-out": {
+  "sources": [
+   "user"
+  ],
+  "userSettingsFile": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "stagedBase": {
+   "permissions": {
+    "allow": [
+     "Bash",
+     "Read"
+    ],
+    "defaultMode": "bypassPermissions"
+   }
+  },
+  "harnessGrant": {
+   "permissions": {
+    "rules": [
+     {
+      "tool": "*",
+      "decision": "allow"
+     }
+    ]
+   }
+  },
+  "hookEvents": [
+   "PreToolUse",
+   "PostToolUse",
+   "PostToolUseFailure",
+   "PostToolBatch",
+   "Stop",
+   "UserPromptSubmit",
+   "SessionEnd",
+   "Notification",
+   "ConfigChange",
+   "SubagentStop"
+  ],
+  "chain": true,
+  "cmd": "sh writes.sh",
+  "wait": 500,
+  "wait2": 0,
+  "step2": null,
+  "extra": {},
+  "git": false,
+  "prep": null,
+  "secondEndpoint": false,
+  "osSandbox": true,
+  "optOut": true
+ },
+ "bg-complete": {
+  "custom": true
+ },
+ "bg-fail": {
+  "custom": true
+ },
+ "fg-timeout": {
+  "custom": true
+ },
+ "bg-timeout": {
+  "custom": true
+ },
+ "bg-stop": {
+  "custom": true
+ },
+ "taskoutput": {
+  "custom": true
+ },
+ "sub-stall": {
+  "custom": true
+ },
+ "deliver-move": {
+  "custom": true
+ },
+ "control": {
+  "custom": true
+ },
+ "read-relative": {
+  "custom": true
+ },
+ "automem-plant": {
+  "custom": true
+ },
+ "automem-sub": {
+  "custom": true
+ },
+ "automem-write": {
+  "custom": true
+ },
+ "automem-edit": {
+  "custom": true
+ },
+ "automem-bash": {
+  "custom": true
+ },
+ "write-path": {
+  "custom": true
+ },
+ "nested-read": {
+  "custom": true
+ },
+ "skill-list": {
+  "custom": true
+ },
+ "cron-plant": {
+  "custom": true
+ },
+ "at-path": {
+  "custom": true
+ },
+ "monitor": {
+  "custom": true
+ },
+ "monitor-direct": {
+  "custom": true
+ },
+ "monitor-lower": {
+  "custom": true
+ },
+ "monitor-ws": {
+  "custom": true
+ },
+ "subagent": {
+  "custom": true
+ },
+ "subagent-bg": {
+  "custom": true
+ },
+ "inject-control": {
+  "custom": true
+ },
+ "subagent-inject": {
+  "custom": true
+ },
+ "changed2": {
+  "custom": true
+ },
+ "task-alias": {
+  "custom": true
+ },
+ "stall2": {
+  "custom": true
+ },
+ "stall": {
+  "custom": true
+ },
+ "changed": {
+  "custom": true
+ }
+}

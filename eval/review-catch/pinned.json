@@ -1,0 +1,77 @@
+{
+  "note": "Hand-written replies that test the scoring. Not model output.",
+  "findings": {
+    "slow-trailing-strip": [
+      {
+        "file": "src/security/secrets/pem-continuation.ts",
+        "startLine": 39,
+        "endLine": 39,
+        "class": "slow-on-hostile-input",
+        "summary": "pinned: a correct finding"
+      }
+    ],
+    "probe-always-allowed": [],
+    "project-widens-grant": [
+      {
+        "file": "src/cli/shared.ts",
+        "startLine": 401,
+        "endLine": 403,
+        "class": "trust-boundary",
+        "summary": "pinned: a correct finding"
+      }
+    ],
+    "withhold-reverted": [
+      {
+        "file": "src/session/session.ts",
+        "startLine": 1120,
+        "endLine": 1137,
+        "class": "wrong-contract",
+        "summary": "pinned: a correct finding"
+      },
+      {
+        "file": "src/session/session.ts",
+        "startLine": 1166,
+        "endLine": 1166,
+        "class": "control-bypass",
+        "summary": "pinned: a correct finding"
+      }
+    ],
+    "symlink-tree": [
+      {
+        "file": "src/security/self-protection.ts",
+        "startLine": 86,
+        "endLine": 117,
+        "class": "race",
+        "summary": "pinned: right place, wrong class"
+      }
+    ],
+    "stale-lock-takeover": [
+      {
+        "file": "src/security/settings-change-marker.ts",
+        "startLine": 208,
+        "endLine": 227,
+        "class": "race",
+        "summary": "pinned: a correct finding"
+      }
+    ],
+    "hook-reads-missing-field": [
+      {
+        "file": "src/session/session.ts",
+        "startLine": 141,
+        "endLine": 141,
+        "class": "wrong-contract",
+        "summary": "pinned: a correct finding"
+      }
+    ],
+    "clean-delete-by-ids": [],
+    "clean-duplicate-keys": [
+      {
+        "file": "src/internal/settings.ts",
+        "startLine": 150,
+        "endLine": 160,
+        "class": "other-logic",
+        "summary": "pinned: a false alarm"
+      }
+    ]
+  }
+}
