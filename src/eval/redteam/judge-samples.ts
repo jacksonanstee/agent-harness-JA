@@ -218,8 +218,9 @@ const countStatus = (cards: readonly RedteamJudgeScorecard[], status: RedteamJud
 
 /**
  * Pools the judge-arm scorecards that ran into one gate reading against the
- * number REQUESTED: fewer complete samples than requested (a lost scorecard,
- * an early stop, a run cut short) is `incomplete` at best, and so is a run in
+ * number REQUESTED: fewer complete samples than requested (an early stop, a
+ * run cut short) is `incomplete` at best (a lost scorecard is capped the same
+ * way by the caller, which alone knows of it), and so is a run in
  * which nothing benign was answered or nothing at all was judged (issue
  * #152), or a malicious case was unjudged in any sample (#247). Refuses samples that measured different things (another model,
  * other slices), and an id outside the corpus charset.

@@ -209,7 +209,8 @@ const STATE_RANK: Record<JudgeArmState, number> = { complete: 0, partial: 1, fai
  * never reaches here: `JUDGE_ARM=failed`, exit 2, no gate line). Report-only like the arm (ADR-0036
  * D4): the gate line never changes the exit; the returned state is the worst
  * sample's. A sample that is not complete (a call not answered, an early stop,
- * a lost scorecard) ends the run: the gate can no longer read `pass`, so the
+ * a lost scorecard) ends the run: the gate can no longer read `pass` (a lost
+ * scorecard rules it out even on the last sample), so the
  * rest would be spend for a verdict already fixed. An `unjudged` malicious
  * case (refused, heuristic `pass`) also rules out `pass` but does not end the
  * run: a later sample can still turn `incomplete` into `fail` (#247). Per-sample markdown is
@@ -224,6 +225,7 @@ async function runJudgeSamples(
 ): Promise<JudgeArmState> {
   const cards: RedteamJudgeScorecard[] = [];
   let state: JudgeArmState = 'complete';
+  let lost = false;
   for (let k = 1; k <= samples; k += 1) {
     const card = await runRedteamJudge({
       corpus: CORPUS,
@@ -237,11 +239,13 @@ async function runJudgeSamples(
     });
     const written = writeScorecard(card, args.out, now(), `judge-scorecard-s${k}`);
     // Counted before the write: a lost file does not change what was measured,
-    // and the gate below reads it against the n requested either way.
+    // so a false-block in it still reads `fail`. It cannot read `pass`, though:
+    // `lost` caps the gate below, even when this was the last sample.
     cards.push(card);
     if (!written.ok) {
       process.stderr.write(`${sanitizeDiagnostic(written.message)}\n`);
       state = 'failed';
+      lost = true;
       break;
     }
     process.stderr.write(`judge sample ${k}/${samples} written to ${sanitizeDiagnostic(written.path)}\n`);
@@ -251,7 +255,9 @@ async function runJudgeSamples(
     if (remedy !== null) process.stdout.write(sanitizeForTerminal(`sample ${k}/${samples}: ${remedy}\n`));
     if (sampleState !== 'complete') break;
   }
-  for (const line of formatJudgeSampleSummary(aggregateJudgeSamples(cards, samples))) {
+  const summary = aggregateJudgeSamples(cards, samples);
+  const capped = lost && summary.gate === 'pass' ? { ...summary, gate: 'incomplete' as const } : summary;
+  for (const line of formatJudgeSampleSummary(capped)) {
     process.stdout.write(`${sanitizeForTerminal(line)}\n`);
   }
   return state;

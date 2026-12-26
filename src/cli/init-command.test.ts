@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -11,9 +12,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { parseArgs } from '../cli.js';
+import { main, parseArgs } from '../cli.js';
 import { INIT_TARGET_PATHS } from './init-templates.js';
 import { parseInitArgs, renderInvocation, runInit } from './init-command.js';
 import { USAGE } from './shared.js';
@@ -57,6 +58,63 @@ describe('parseInitArgs', () => {
     const parsed = parseInitArgs(['--force']);
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.error).toContain("Unknown flag '--force'");
+  });
+});
+
+describe('init folder argument', () => {
+  let root: string;
+  let work: string;
+  let home: string;
+  let startDir: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'init-arg-'));
+    work = join(root, 'work');
+    home = join(root, 'home');
+    mkdirSync(work);
+    mkdirSync(home);
+    startDir = process.cwd();
+    process.chdir(work);
+    vi.stubEnv('HOME', home);
+  });
+
+  afterEach(() => {
+    process.chdir(startDir);
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  async function refused(arg: string): Promise<string> {
+    const err: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stderr, 'write').mockImplementation((text) => {
+      err.push(String(text));
+      return true;
+    });
+    expect(await main(['init', arg])).toBe(2);
+    expect(readdirSync(work)).toEqual([]);
+    expect(readdirSync(home)).toEqual([]);
+    return err.join('');
+  }
+
+  it.each(['-h', '-x', '-check', '-'])('refuses %s as an unknown flag, exit 2, writing nothing', async (arg) => {
+    const err = await refused(arg);
+    expect(err).toContain(`Unknown flag '${arg}'. ${USAGE}`);
+  });
+
+  it('refuses an empty folder name with a clear message, exit 2, writing nothing', async () => {
+    const err = await refused('');
+    expect(err).toContain(`The folder name is empty. ${USAGE}`);
+  });
+
+  it('still scaffolds into ./-h for anyone who wants that name', () => {
+    const parsed = parseInitArgs(['./-h']);
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(runInit(parsed.value, captureStreams(), { userDir: home })).toBe(0);
+    for (const rel of INIT_TARGET_PATHS) {
+      expect(existsSync(join(work, '-h', rel)), `${rel} should exist`).toBe(true);
+    }
   });
 });
 

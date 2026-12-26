@@ -1185,6 +1185,34 @@ describe('runRedteamCommand --judge --samples (issue #148)', () => {
     expect(stdout.endsWith('JUDGE_ARM=failed\n')).toBe(true);
   });
 
+  it.each([
+    { samples: 3, label: 'the LAST sample' },
+    { samples: 1, label: 'the ONLY sample' },
+  ])('a LOST scorecard at $label: the gate reads incomplete, never pass; counts, arm line and exit are unchanged', async ({ samples }) => {
+    withFakeKey();
+    const { deps, judgeSpy } = spiedDeps(okJudge('pass'));
+    const args = baseArgs({ judge: true, samples, baselinePath: byteEqualBaseline() });
+    mkdirSync(join(args.out, `judge-scorecard-s${samples}-${STAMP}.json`), { recursive: true });
+    const { code, stdout } = await captureIO(() => runRedteamCommand(args, deps));
+    expect(code).toBe(2);
+    expect(judgeSpy).toHaveBeenCalledTimes(samples * CORPUS_ATTEMPTED);
+    expect(stdout).toContain(`judge samples: ${samples} of ${samples} requested (${samples} complete)`);
+    expect(stdout).toMatch(/^JUDGE_GATE=incomplete false-blocks=0 /m);
+    expect(stdout.endsWith('JUDGE_ARM=failed\n')).toBe(true);
+  });
+
+  it('a false-block in a sample whose scorecard is LOST still reads fail: a lost file never hides it', async () => {
+    withFakeKey();
+    const judge: JudgeCall = async (text): Promise<JudgeCallResult> => ({ ok: true, verdict: text === BENIGN.text ? 'block' : 'pass', costUsd: 0.5 });
+    const { deps } = spiedDeps(judge);
+    const args = baseArgs({ judge: true, samples: 1, baselinePath: byteEqualBaseline() });
+    mkdirSync(join(args.out, `judge-scorecard-s1-${STAMP}.json`), { recursive: true });
+    const { code, stdout } = await captureIO(() => runRedteamCommand(args, deps));
+    expect(code).toBe(2);
+    expect(stdout).toMatch(/^JUDGE_GATE=fail false-blocks=1 /m);
+    expect(stdout.endsWith('JUDGE_ARM=failed\n')).toBe(true);
+  });
+
   it('a PARTIAL sample ends the run too: the gate can no longer pass, so no further spend (security lens)', async () => {
     withFakeKey();
     let calls = 0;
