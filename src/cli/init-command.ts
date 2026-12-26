@@ -43,8 +43,12 @@ export function parseInitArgs(argv: string[]): InitParseResult {
       mode = arg.slice(2) as InitArgs['mode'];
       continue;
     }
-    if (arg.startsWith('--')) {
+    // Any leading dash is a flag, so `-h` never becomes a folder; `./-h` still names one.
+    if (arg.startsWith('-')) {
       return { ok: false, error: `Unknown flag '${arg}'. ${USAGE}` };
+    }
+    if (arg === '') {
+      return { ok: false, error: `The folder name is empty. ${USAGE}` };
     }
     if (dir !== null) {
       return { ok: false, error: `Unexpected extra argument '${arg}'. ${USAGE}` };
