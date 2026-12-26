@@ -10,7 +10,7 @@ node dist/cli.js eval                  # golden eval suite
 node dist/cli.js eval --challenge      # report-only second-pass adversarial challenge
 node dist/cli.js eval --max-tasks 250  # lift the pre-flight pack-size limit (see docs/decisions/0017)
 node dist/cli.js run "your prompt" --os-sandbox   # macOS only: run shell commands in a sandbox; also on eval
-node dist/cli.js eval review-catch --dry-run  # review-catch eval: print the plan and worst-case cost; spends nothing (docs/decisions/0049)
+node dist/cli.js eval review-catch --dry-run  # review-catch eval: print the plan and worst-case cost; spends nothing; needs the private working repo's history (docs/decisions/0049)
 npm run redteam                        # keyless drift gate (see docs/decisions/0019)
 npm run redteam -- --judge             # keyed, report-only judge arm (docs/decisions/0036)
 npm run redteam -- --judge --samples 5 # up to 5 judge runs, a pooled summary, a JUDGE_GATE= line (#148)

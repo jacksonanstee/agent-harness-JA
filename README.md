@@ -9,8 +9,6 @@ This repo is **both a working tool and a documented build process.**
 - The [`process/`](./process) folder shows how it was scoped, what was cut, and what went wrong along the way.
 - The [`docs/decisions/`](./docs/decisions) folder records every non-trivial architectural choice as an ADR.
 
-Docs also render at [jacksonanstee.github.io/agent-harness-JA](https://jacksonanstee.github.io/agent-harness-JA/).
-
 Built as a portfolio project. Feedback, questions, and scrutiny welcome.
 
 ---
