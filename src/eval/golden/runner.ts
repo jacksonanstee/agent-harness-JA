@@ -4,8 +4,10 @@ import { formatUsd } from '../../internal/money.js';
 import type { TaskDescriptor } from '../../router/index.js';
 import { redactErrorText } from '../../security/index.js';
 import type { RedactResult } from '../../security/index.js';
-import { ChildNotOwned, HookCanaryMissed, SettingsChangeDetected } from '../../session/index.js';
+import { ChildNotOwned, ClaudeFilesBlockRefused, HookCanaryMissed, SettingsChangeDetected, SettingsNotInEffect } from '../../session/index.js';
 import type { Session, SessionResult } from '../../session/index.js';
+import { load as defaultLoadSkills } from '../../skills/index.js';
+import type { LoadResult } from '../../skills/index.js';
 import { cleanForScorecard, computeByFailureKind, UNKNOWN_HARNESS_VERSION } from '../scorecard/index.js';
 import type {
   GoldenFailureKind,
@@ -16,9 +18,9 @@ import type {
   VerificationSection,
 } from './scorecard-shape.js';
 import { GOLDEN_FAILURE_KINDS } from './scorecard-shape.js';
-import type { LoadOracleFn } from './oracle.js';
+import type { LoadOracleFn, OracleFn } from './oracle.js';
 import { loadOracle as defaultLoadOracle, validateVerdict } from './oracle.js';
-import type { TaskParseResult } from './task.js';
+import type { GoldenTask, TaskParseResult } from './task.js';
 import { parseTaskFile } from './task.js';
 import type { ChallengeFinding, Verifier } from '../verifier/index.js';
 
@@ -33,9 +35,16 @@ export class EvalUsageError extends Error {
 export interface TaskSessionConfig {
   /** Null = no skills (see GoldenTask.skillsDir). */
   skillsDir: string | null;
+  /** The skills of `skillsDir` as loaded before the first session of the pack (ADR-0051); absent when it is null. Give the session these: a task before this one could have changed the folder. */
+  skills?: LoadResult;
   descriptor?: TaskDescriptor;
   maxTurns: number;
 }
+
+/** A task with what it needs from the pack's files, read before the first session; or why it cannot run. */
+type LoadedTask =
+  | { ok: true; task: GoldenTask; oracle: OracleFn; skills?: LoadResult }
+  | { ok: false; id: string; kind: 'task-parse' | 'oracle-load'; message: string };
 
 export interface GoldenRunnerDeps {
   /** Composition root wires the real createSession; tests inject fakes. */
@@ -44,6 +53,8 @@ export interface GoldenRunnerDeps {
   redactSecrets: (text: string) => RedactResult;
   /** Injectable for error-path tests; defaults to the real dynamic import. */
   loadOracle?: LoadOracleFn;
+  /** Injectable to observe when a task's skills are loaded; defaults to the real loader. */
+  loadSkills?: (dir: string) => LoadResult;
   /** Injectable so a test can observe that a refused pack is never parsed
    *  (verify stage on d42bad0); defaults to parseTaskFile. */
   parseTask?: (path: string) => TaskParseResult;
@@ -354,6 +365,7 @@ async function runChallengePhase(
 
 export function createGoldenRunner(deps: GoldenRunnerDeps): GoldenRunner {
   const loadOracle = deps.loadOracle ?? defaultLoadOracle;
+  const loadSkills = deps.loadSkills ?? defaultLoadSkills;
   const parseTask = deps.parseTask ?? parseTaskFile;
   const now = deps.now ?? Date.now;
   const harnessVersion = deps.harnessVersion ?? UNKNOWN_HARNESS_VERSION;
@@ -374,39 +386,48 @@ export function createGoldenRunner(deps: GoldenRunnerDeps): GoldenRunner {
     volatile: emptyVolatile(),
   });
 
+  // ADR-0051: every oracle is imported and every skills folder read HERE, before the first session. The harness's
+  // own process is outside the block, so a file the agent of one task could rewrite must not be imported or loaded
+  // for the next. A broken oracle must not spend, and it is not tried again.
+  const loadTasks = async (parses: readonly TaskParseResult[]): Promise<LoadedTask[]> => {
+    const loaded: LoadedTask[] = [];
+    for (const parse of parses) {
+      if (!parse.ok) {
+        loaded.push({ ok: false, id: parse.rowId, kind: 'task-parse', message: parse.message });
+        continue;
+      }
+      const task = parse.value;
+      const skills = task.skillsDir === null ? undefined : loadSkills(task.skillsDir);
+      try {
+        loaded.push({ ok: true, task, oracle: await loadOracle(task.oraclePath), ...(skills !== undefined && { skills }) });
+      } catch (cause: unknown) {
+        loaded.push({ ok: false, id: task.id, kind: 'oracle-load', message: errorMessage(cause) });
+      }
+    }
+    return loaded;
+  };
+
   // Sequential per-task execution with error isolation: any catchable failure
   // becomes a row with the right failureKind and the run continues. Each
   // outcome also carries the model choice (or null) so the caller can build
   // meta.models without re-deriving it from the rows.
-  const scoreTask = async (parse: TaskParseResult): Promise<ScoredRow> => {
-    if (!parse.ok) {
+  const scoreTask = async (loaded: LoadedTask): Promise<ScoredRow> => {
+    if (!loaded.ok) {
       return {
-        row: failRow(parse.rowId, 'task-parse', parse.message),
+        row: failRow(loaded.id, loaded.kind, loaded.message),
         model: null,
         resultText: null,
         prompt: null,
       };
     }
-    const task = parse.value;
-
-    // Oracle load precedes the session run: a broken oracle must not spend.
-    let oracle;
-    try {
-      oracle = await loadOracle(task.oraclePath);
-    } catch (cause: unknown) {
-      return {
-        row: failRow(task.id, 'oracle-load', errorMessage(cause)),
-        model: null,
-        resultText: null,
-        prompt: null,
-      };
-    }
+    const { task, oracle, skills } = loaded;
 
     const startedAt = now();
     let result: SessionResult;
     try {
       const session = deps.createTaskSession({
         skillsDir: task.skillsDir,
+        ...(skills !== undefined && { skills }),
         ...(task.descriptor !== undefined && { descriptor: task.descriptor }),
         maxTurns: task.maxTurns,
       });
@@ -415,9 +436,9 @@ export function createGoldenRunner(deps: GoldenRunnerDeps): GoldenRunner {
       // #264 (owner ruling 5): a settings file the CLI loads changed during this task, or an earlier stop's marker
       // still matches. That is not this task's failure: the pack stops, since the file would be loaded by the
       // next task's child. Rethrown past the per-task isolation; `runEval` turns it into exit 2 with no scorecard.
-      // #261: the same for a missed hook canary and a child the harness does not hold: the harness could not run the
-      // task, and the next task would meet the same fault.
-      if (cause instanceof SettingsChangeDetected || cause instanceof HookCanaryMissed || cause instanceof ChildNotOwned) throw cause;
+      // #261, ADR-0051: the same for a missed hook canary, a child the harness does not hold, settings the CLI left
+      // out and a block that no longer holds: the harness could not run the task, and the next task would meet the same fault.
+      if (cause instanceof SettingsChangeDetected || cause instanceof HookCanaryMissed || cause instanceof ChildNotOwned || cause instanceof SettingsNotInEffect || cause instanceof ClaudeFilesBlockRefused) throw cause;
       // #251: a session error can carry the tail of the CLI's stderr, so it is redacted as error text.
       const row = failRow(task.id, 'session-error', errorMessage(cause), cleanError);
       return {
@@ -512,6 +533,7 @@ export function createGoldenRunner(deps: GoldenRunnerDeps): GoldenRunner {
       }
       const parses = files.map(parseTask);
       assertUniqueIds(parses);
+      const tasks = await loadTasks(parses);
       opts.onProgress?.(
         `discovered ${parses.length} task${parses.length === 1 ? '' : 's'} in ${root}`,
       );
@@ -522,8 +544,8 @@ export function createGoldenRunner(deps: GoldenRunnerDeps): GoldenRunner {
       const scored: ScoredRow[] = [];
       const models = new Set<string>();
       const createdAt = new Date(now()).toISOString();
-      for (const [index, parse] of parses.entries()) {
-        const outcome = await scoreTask(parse);
+      for (const [index, task] of tasks.entries()) {
+        const outcome = await scoreTask(task);
         scored.push(outcome);
         if (outcome.model !== null) models.add(outcome.model);
         const { row } = outcome;

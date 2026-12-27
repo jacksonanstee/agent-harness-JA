@@ -97,6 +97,8 @@ export {
   UNSCANNED_AGENT_DENY_REASON,
   UnscannedAgentDenied,
   builtInDenyHooks,
+  // ADR-0051: the default of `SessionConfig.claudeFiles`, for a caller who adds a folder to it.
+  operatorClaudeFiles,
 } from './security/index.js';
 export type {
   ToolNameDenyOptions,
@@ -158,6 +160,8 @@ export type {
   AgentSource,
   InitCheck,
   InitCheckState,
+  ClaudeFiles,
+  ClaudeFilesInput,
 } from './security/index.js';
 export {
   createTelemetryStore,

@@ -1,6 +1,6 @@
 import type * as ChildProcess from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,8 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHookRuntime } from '../hooks/index.js';
 import { createMemoryStore, openMemoryDatabase } from '../memory/index.js';
 import { route } from '../router/index.js';
+import { operatorClaudeFiles, pathNames } from '../security/claude-files.js';
 import { createLiveSession as createSession } from '../../test/prompt-hook.js';
 import { setPlatform } from '../../test/platform.js';
+import { buildOsSandbox } from './os-sandbox.js';
 import { defaultSettingsEnvScan, settingsEnvScanFor } from './settings-env-gate.js';
 import type { QueryFn, QueryOptions, SdkMessage, SessionDeps } from './types.js';
 
@@ -67,24 +69,64 @@ function homeWith(settings: unknown): string {
 }
 
 describe('SessionConfig.osSandbox (#271)', () => {
-  it('hands the SDK exactly these sandbox settings, with the deny list deduplicated', async () => {
+  // Exact on purpose. One wrong type in `sandbox` ends the run, because of `failIfUnavailable`; one in `managedSettings` the
+  // CLI drops without a word (both seen, CLI 2.1.357, 25/12/2026), so nothing but this test would show it.
+  it('hands the SDK exactly these sandbox settings, with the lists deduplicated', async () => {
     const restore = setPlatform('darwin');
     try {
       const s = session();
-      await createSession(s.deps, { skillsDir: null, osSandbox: { denyWrite: ['/h/.harness', '/p/skills', '/h/.harness'] } }).run('p');
-      expect(s.options.map((o) => o.sandbox)).toEqual([
-        {
-          enabled: true,
-          failIfUnavailable: true,
-          autoAllowBashIfSandboxed: false,
-          allowUnsandboxedCommands: false,
-          filesystem: { disabled: false, denyWrite: ['/h/.harness', '/p/skills'] },
-          network: { strictAllowlist: true },
-        },
+      const claudeFiles = { home: '/h', folders: ['/h/.claude', '/elsewhere/claude', '/h/.claude'], own: '/h/.harness/claude-config' };
+      await createSession(s.deps, { skillsDir: null, claudeFiles, osSandbox: { denyWrite: ['/h/.harness', '/p/skills', '/h/.harness'] } }).run('p');
+      const closed = ['/h/.claude', '/elsewhere/claude', '/h/.harness/claude-config', '/h/.claude.json*', '/h/.claude-*.json*'];
+      expect(s.options.map((o) => [o.sandbox, o.managedSettings])).toEqual([
+        [
+          {
+            enabled: true,
+            failIfUnavailable: true,
+            autoAllowBashIfSandboxed: false,
+            allowUnsandboxedCommands: false,
+            allowAppleEvents: false,
+            filesystem: { disabled: false, denyWrite: ['/h/.harness', '/p/skills'], deny: closed },
+            credentials: { preset: 'standard', files: closed.map((path) => ({ path, mode: 'deny' })) },
+            network: { strictAllowlist: true },
+          },
+          { sandbox: { allowManagedExcludedCommandsOnly: true, filesystem: { allowManagedReadPathsOnly: true } } },
+        ],
       ]);
     } finally {
       restore();
     }
+  });
+
+  it("closes the user's own Claude files when the caller lists none", async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(homedir(), 'child'));
+    const restore = setPlatform('darwin');
+    try {
+      const s = session();
+      await createSession(s.deps, { skillsDir: null, osSandbox: { denyWrite: [] } }).run('p');
+      const { folders, own } = operatorClaudeFiles({ home: homedir(), cwd: process.cwd(), own: join(homedir(), 'child') });
+      expect(s.options[0]?.sandbox?.filesystem.deny).toEqual(expect.arrayContaining([...folders, own, join(homedir(), '.claude.json*')]));
+    } finally {
+      restore();
+    }
+  });
+
+  it('closes a linked folder and a linked .claude.json by both names', () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'os-sandbox-')));
+    tmp.push(base);
+    for (const dir of ['home', 'real', 'own']) mkdirSync(join(base, dir));
+    symlinkSync(join(base, 'real'), join(base, 'home', '.claude'));
+    writeFileSync(join(base, 'real', 'global.json'), '{}');
+    symlinkSync(join(base, 'real', 'global.json'), join(base, 'home', '.claude.json'));
+    const { sandbox } = buildOsSandbox({ denyWrite: [] }, { home: join(base, 'home'), folders: [join(base, 'home', '.claude')], own: join(base, 'own') });
+    expect(sandbox?.filesystem.deny).toEqual([
+      ...pathNames(join(base, 'home', '.claude')),
+      join(base, 'own'),
+      join(base, 'home', '.claude.json*'),
+      join(base, 'home', '.claude-*.json*'),
+      join(base, 'real', 'global.json'),
+    ]);
+    expect(pathNames(join(base, 'home', '.claude'))).toEqual([join(base, 'home', '.claude'), join(base, 'real')]);
   });
 
   it('passes no sandbox key at all when it is absent', async () => {
@@ -92,6 +134,7 @@ describe('SessionConfig.osSandbox (#271)', () => {
     await createSession(s.deps, { skillsDir: null }).run('p');
     expect(s.options).toHaveLength(1);
     expect(s.options[0]).not.toHaveProperty('sandbox');
+    expect(s.options[0]).not.toHaveProperty('managedSettings');
   });
 
   it.each(['linux', 'win32'] as const)('is refused on %s when the session is created', (platform) => {

@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
+import { refuseLinkedStore } from '../internal/guarded-read.js';
 import { boundEcho } from '../internal/settings.js';
 import type {
   DeleteResult,
@@ -65,6 +66,7 @@ export function ensureSchema(db: Database.Database): void {
 export function openMemoryDatabase(opts: OpenMemoryDatabaseOptions = {}): Database.Database {
   const path = opts.path ?? DEFAULT_DB_PATH;
   if (path !== ':memory:') {
+    refuseLinkedStore(path);
     mkdirSync(dirname(path), { recursive: true });
   }
   const db = new Database(path);

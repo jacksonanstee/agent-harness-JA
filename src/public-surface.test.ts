@@ -187,3 +187,21 @@ describe('the child-process internals are not on the package root (#251)', () =>
     expect(Object.keys(root)).toEqual(expect.arrayContaining(['HookCanaryMissed', 'ChildNotOwned', 'createSession']));
   });
 });
+
+// ADR-0051. A library caller may give the list of the user's Claude files, start from the default one, and tell the new
+// error apart. What builds the block is the package's own: a caller asks for it with `claudeFilesBlock`, and a second way
+// in would start a CLI in a block that nothing has checked.
+describe("the user's Claude files on the package root (ADR-0051)", () => {
+  it('has the default list and the two errors', async () => {
+    const root: Record<string, unknown> = await import('./index.js');
+    expect(Object.keys(root)).toEqual(expect.arrayContaining(['operatorClaudeFiles', 'SettingsNotInEffect', 'ClaudeFilesBlockRefused']));
+  });
+
+  it.each([
+    'blockedSpawn', 'blockedRunRefusal', 'blockedSessionRefusal', 'childTmpDir', 'checkedClaudeFiles', 'claudeFilesBlockArgs', 'claudeFilesBlockRefusal', 'ownFolderRefusal',
+    'openPathEntries', 'sharedTmpDirs', 'amongSessionFiles', 'claudeFilesDenyRules', 'pathNames', 'realPath', 'settingsDropped', 'killLine',
+  ])('%s is not a root export', async (name) => {
+    const root: Record<string, unknown> = await import('./index.js');
+    expect(Object.keys(root)).not.toContain(name);
+  });
+});

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 
 import type { TaskDescriptor } from '../router/index.js';
 import type { Skill } from '../skills/index.js';
@@ -36,11 +37,14 @@ import type {
   SdkTextBlock,
   SdkUserMessage,
   Session,
+  SessionClaudeFiles,
   SessionConfig,
   SessionDeps,
   SessionRefusal,
   SessionResult,
   SkillDropChannel,
+  SpawnChildFn,
+  ToollessCli,
 } from './types.js';
 import type { RedactResult } from '../security/index.js';
 import { elideHome, type HomeElision } from '../internal/home-elision.js';
@@ -49,15 +53,17 @@ import {
   sanitizeControlChars,
   truncateWellFormed,
 } from '../internal/sanitize.js';
-import { buildChildEnv, buildChildSettings } from '../internal/child-env.js';
+import { buildChildEnv, buildChildSettings, childConfigDir } from '../internal/child-env.js';
 import { osSandboxRefusal, osSandboxRefusedKeys } from '../internal/os-sandbox.js';
 import { exposedTools } from '../internal/tool-targets.js';
 import { buildOsSandbox } from './os-sandbox.js';
 import { assertSettingsEnv } from './settings-env-gate.js';
-import { createChildOwner, withStderrTail } from './child-process.js';
+import { blockedRunRefusal, blockedSessionRefusal, blockedSpawn, checkedClaudeFiles, ClaudeFilesBlockRefused, toollessBlock, toollessCli } from './blocked-spawn.js';
+import { createChildOwner, spawnChildProcess, withStderrTail } from './child-process.js';
 import { CONTEXT_FULL_SUBTYPE, createContextStop, endedAtFullContext, SUBAGENT_CONTEXT_FULL_WARNING, subagentEndedAtFullContext } from './context-stop.js';
 import { createHookCanary } from './hook-canary.js';
 import type { CanaryStop } from './hook-canary.js';
+import { settingsDropped, type SettingsDroppedStop } from './settings-dropped.js';
 import { assertNoPendingSettingsChange, assertRootsWatchable, createSettingsGuard, defaultSettingsWatch, SETTINGS_STOP_DENY, warnedRootLines } from './settings-watch.js';
 import type { SettingsStop } from './settings-watch.js';
 import {
@@ -95,7 +101,7 @@ import { describeError } from './describe-error.js';
 import { redactorFailure, scannerFailure } from './redactor-failure.js';
 import { withIdentifierRuleIds } from './scan-rule-ids.js';
 import { createAgentGate } from './agent-gate.js';
-import { CLOSED_PRIVATE_KEY, continuePrivateKey, INIT_CHECK_NOT_RUN, initCheckWarning, OPEN_PRIVATE_KEY, opensUnterminatedPrivateKey } from '../security/index.js';
+import { claudeFilesDenyRules, CLOSED_PRIVATE_KEY, continuePrivateKey, INIT_CHECK_NOT_RUN, initCheckWarning, OPEN_PRIVATE_KEY, opensUnterminatedPrivateKey, operatorClaudeFiles } from '../security/index.js';
 import type { PrivateKeyCarry } from '../security/index.js';
 import type { InitCheck } from '../security/index.js';
 import {
@@ -580,10 +586,32 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
   }
   const sandboxRefusal = config.osSandbox === undefined ? null : osSandboxRefusal(process.platform);
   if (sandboxRefusal !== null) throw new Error(sandboxRefusal);
+  const givenClaudeFiles = checkedClaudeFiles(config.claudeFiles);
+  if (config.claudeFilesBlock !== undefined && typeof config.claudeFilesBlock !== 'boolean') {
+    throw new TypeError('SessionConfig.claudeFilesBlock must be true or false');
+  }
+  /** ADR-0051: the user's Claude files, and what starts the CLI and the judge's. Throws where the block was asked for and would not hold. */
+  function childStart(): { claudeFiles: SessionClaudeFiles; spawnChild: SpawnChildFn; judgeCli: ToollessCli | undefined } {
+    const claudeFiles: SessionClaudeFiles = givenClaudeFiles ?? operatorClaudeFiles({ home: homedir(), cwd: process.cwd(), own: childConfigDir(process.env) });
+    const spawnChild = deps.spawnChild ?? spawnChildProcess;
+    const { judge } = claudeFiles;
+    if (config.claudeFilesBlock !== true) return { claudeFiles, spawnChild, judgeCli: judge === undefined ? undefined : { dir: judge, spawn: spawnChild } };
+    if (deps.judge !== undefined && judge === undefined) {
+      throw new TypeError("SessionConfig.claudeFilesBlock with a judge needs claudeFiles.judge, a folder for the judge's CLI: the agent can write claudeFiles.own");
+    }
+    const input = { files: claudeFiles, projectDir: process.cwd() };
+    const judgeInput = deps.judge === undefined || judge === undefined ? undefined : toollessBlock(input, judge);
+    const refusal = blockedSessionRefusal(config, input) ?? (judgeInput === undefined ? null : blockedRunRefusal(judgeInput));
+    if (refusal !== null) throw new ClaudeFilesBlockRefused(refusal);
+    return { claudeFiles, spawnChild: blockedSpawn(spawnChild, input), judgeCli: judgeInput === undefined ? undefined : toollessCli(spawnChild, judgeInput) };
+  }
+  // The block is checked here, before anything starts, and every run then uses the very list that was checked.
+  const blockedStart = config.claudeFilesBlock === true ? childStart() : null;
 
   async function run(prompt: string): Promise<SessionResult> {
     // The isolation is built first so a non-array settingSources throws its TypeError.
     const isolation = buildSessionIsolation(config);
+    const { claudeFiles, spawnChild, judgeCli } = blockedStart ?? childStart();
     // Step 0 (#264): the start state of the files the CLI loads, for every source, compared with until the child has
     // exited (`settings-watch.ts`). Taken before the scans below read them, so a file written after a scan is a change.
     const settingsWatch = deps.watchSettings ?? defaultSettingsWatch();
@@ -730,6 +758,7 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
     // Issue #96 PR-B1 (spec D3, R1): per-run judge state; null with no judge, so that path is today's.
     const judgeRun = deps.judge === undefined ? null : createJudgeRun({
       judge: deps.judge as InternalSessionJudge,
+      cli: judgeCli,
       now,
       warn,
       writeRow: (payload) => recordTelemetry({ type: 'judge-call', sessionId: harnessSessionId, turnId, payload }),
@@ -1163,6 +1192,7 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
       tool: string,
       args: unknown,
       redactions: unknown,
+      cwd: string | undefined,
     ): Promise<{ deniedReason: string | null; granted: boolean }> => {
       try {
         const fireResult = await deps.hooks.fire('pre-tool', {
@@ -1170,6 +1200,7 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
           tool,
           args,
           redactions,
+          ...(cwd === undefined ? {} : { cwd }),
         });
         return fireResult.denied
           ? { deniedReason: fireResult.reason, granted: false }
@@ -1232,7 +1263,7 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
           payload: { kind: 'denied-by-hook', event: 'pre-tool', tool, ...retainedHookReason(agentRefusal) },
         });
       } else {
-        ({ deniedReason, granted } = await firePreTool(tool, input.tool_input, inputRedaction?.findings ?? null));
+        ({ deniedReason, granted } = await firePreTool(tool, input.tool_input, inputRedaction?.findings ?? null, input.cwd));
       }
       if (deniedReason !== null) {
         denied.push({ tool, reason: deniedReason });
@@ -1468,9 +1499,9 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
     let numTurns: number | null = null;
     let streamError: unknown = null;
     // #251: the session's own prompt hook, and whether the CLI started the turn without calling it.
-    const childOwner = createChildOwner(deps.spawnChild);
+    const childOwner = createChildOwner(spawnChild);
     const hookCanary = createHookCanary(childOwner);
-    let canaryStop: CanaryStop | null = null;
+    let canaryStop: CanaryStop | SettingsDroppedStop | null = null;
     // #264: the settings-change stop. One guard for the run: the CLI's ConfigChange event and the harness's own re-check.
     let settingsStop: SettingsStop | null = null;
     // D7 (issue #187): when its read loop fails after an is_error result, the
@@ -1524,9 +1555,10 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
           // #250, #254, #255 (ADR-0040 D-8 as amended): read at run time; background tasks, scheduled
           // tasks and attachments off in the child. #251: vendor names stripped but for the keep list.
           env: buildChildEnv(process.env),
-          settings: buildChildSettings(),
+          // ADR-0051: the CLI's own rules for the user's Claude files. Only this child has tools.
+          settings: buildChildSettings(claudeFilesDenyRules(claudeFiles), isolation.settingSources),
           settingsDelivery: 'initialize',
-          ...(config.osSandbox === undefined ? {} : { sandbox: buildOsSandbox(config.osSandbox) }),
+          ...(config.osSandbox === undefined ? {} : buildOsSandbox(config.osSandbox, claudeFiles)),
           // #251: the harness starts the CLI itself and keeps the process, so a missed canary can kill it.
           spawnClaudeCodeProcess: childOwner.spawn,
           hooks: {
@@ -1553,7 +1585,10 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
         if (contextStop.stopped() !== null) break;
         // #251: checked before the message is used. A failed check has already killed the child
         // where it could (`hook-canary.ts` says why the abort alone is not enough).
-        canaryStop = isSystemInit(message) || isAssistant(message) ? hookCanary.check('turn-start') : isResult(message) ? hookCanary.check('result') : null;
+        // ADR-0051: the CLI saying that it left settings out is stopped the same way.
+        canaryStop =
+          settingsDropped(message, childOwner, (text) => redactForPersistence(text) ?? REDACTION_FAILED) ??
+          (isSystemInit(message) || isAssistant(message) ? hookCanary.check('turn-start') : isResult(message) ? hookCanary.check('result') : null);
         if (canaryStop !== null) {
           abortController.abort();
           break;
@@ -1707,6 +1742,7 @@ export function createSession(deps: SessionDeps, config: SessionConfig): Session
         unknownAgents: [...initCheck.unknownAgents],
         unruledToolCount: initCheck.unruledToolCount,
         unknownAgentCount: initCheck.unknownAgentCount,
+        ...(initCheck.foreignPlugins === undefined ? {} : { foreignPlugins: [...initCheck.foreignPlugins], foreignPluginCount: initCheck.foreignPluginCount }),
       },
     });
 

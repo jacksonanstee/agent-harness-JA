@@ -277,6 +277,9 @@ describe('SDK import wall (issue #96 pin 20 / issue #102)', () => {
 
 const DOMAIN_DEEP_IMPORT = /(?:from|import\()\s*(['"])((?:\.\.?\/)+(?:session|security|eval|telemetry|hooks|router|skills|memory)\/[^'"]+)\1/g;
 const ALLOWED_CLI_DEEP_IMPORTS: readonly string[] = [
+  // blockedRunRefusal, toollessBlock, toollessCli (ADR-0051): the macOS block's own workings, not API. The session starts its
+  // own blocks; `eval` starts the adversary's.
+  'cli/claude-files-start.ts -> ../session/blocked-spawn.js',
   // judgeCapWarning: kept off the root barrel on purpose (a warning text, not API).
   'cli/run-judge.ts -> ../session/judged-scan.js',
   // spawnChildProcess (#251): kept off the root barrel by ruling (the session's workings, not API); the eval
@@ -326,7 +329,7 @@ describe('cli.ts DEFAULT_MAX_TURNS source (#128 review follow-up)', () => {
 describe('CLI barrel rule (issue #96 PR-B1, architecture lens A-1)', () => {
   it('the only non-barrel imports from the CLI into another domain are the pinned ones, each with its reason', () => {
     expect(cliDeepImports().sort()).toEqual([...ALLOWED_CLI_DEEP_IMPORTS].sort());
-    expect(ALLOWED_CLI_DEEP_IMPORTS).toHaveLength(5);
+    expect(ALLOWED_CLI_DEEP_IMPORTS).toHaveLength(6);
   });
 
   it('the scan sees the CLI root and its subdirectory, and a deep import in either shape (self-check)', () => {

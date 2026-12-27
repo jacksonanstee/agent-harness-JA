@@ -206,15 +206,23 @@ export function buildChildEnv(inherited: Readonly<ChildEnv>, forced: Readonly<Re
   return { ...withoutForcedNames(withoutStrippedVendorNames(inherited), forced), ...forced };
 }
 
+/** Where the system keeps its own programs: no script of an agent that runs as the user can change those. */
+const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+
 /**
  * The environment of a child that runs no tool (the judge and the eval
  * adversary, both `tools: []`): only the allowlisted inherited names
  * (`child-env-policy.ts`), then FORCED_CHILD_ENV. Such a child needs nothing
- * of the operator's toolchain, so nothing else is passed. `forced` is the
- * same test seam as `buildChildEnv`'s. Pure.
+ * of the operator's toolchain, so nothing else is passed. `configDir` replaces
+ * the inherited `CLAUDE_CONFIG_DIR`, and then PATH holds the system's folders
+ * only: beside a session in the macOS block (ADR-0051) the agent's scripts can
+ * write the inherited folder and those on the operator's PATH, where the CLI
+ * looks up `security` and `git`. `forced` is the same test seam as
+ * `buildChildEnv`'s. Pure.
  */
-export function buildToollessChildEnv(inherited: Readonly<ChildEnv>, forced: Readonly<Record<string, string>> = FORCED_CHILD_ENV): ChildEnv {
-  return { ...withoutForcedNames(onlyToollessAllowedNames(inherited), forced), ...forced };
+export function buildToollessChildEnv(inherited: Readonly<ChildEnv>, configDir?: string, forced: Readonly<Record<string, string>> = FORCED_CHILD_ENV): ChildEnv {
+  const set = configDir === undefined ? forced : { ...forced, [CONFIG_DIR_NAME]: configDir, PATH: SYSTEM_PATH };
+  return { ...withoutForcedNames(onlyToollessAllowedNames(inherited), set), ...set };
 }
 
 /**
@@ -260,7 +268,7 @@ export const CHILD_ENV_NAME_POLICY: ChildEnvNamePolicy = childEnvNamePolicy(FORC
  * The `CLAUDE_CONFIG_DIR` the child is handed, exactly as written: read from
  * the environment `buildChildEnv` builds, so a rule that sets or strips the
  * variable moves this with it (it is on the keep list, so both builders pass
- * the operator's value). Self-protection protects directories under
+ * the operator's value, unless `buildToollessChildEnv` is given another). Self-protection protects directories under
  * it, and must be told the same value the CLI gets. The CLI does not expand a
  * leading `~` in it (OBSERVED, loopback mock, CLI 2.1.312, 13/11/2026: given
  * `~/cfgt` with HOME set it made `<cwd>/~/cfgt`), so neither does anything here.
@@ -276,9 +284,11 @@ export function childConfigDir(inherited: Readonly<ChildEnv>, platform: string =
 
 const CONFIG_DIR_NAME = 'CLAUDE_CONFIG_DIR';
 
-/** The harness's flag settings for the child: an `env` block and nothing else. */
+/** The harness's flag settings for the child: an `env` block, the deny rules of the primary session, and hook commands and plug-ins off without a setting source. */
 export interface ChildSettings {
   env: Record<string, string>;
+  permissions?: { deny: string[] };
+  disableAllHooks?: boolean;
 }
 
 /**
@@ -300,8 +310,15 @@ export interface ChildSettings {
  * flag settings are applied later is inferred from those results.
  * Managed settings are applied after flag settings (a binary reading), so this is a second layer and not a
  * replacement for the settings-env scan, which refuses such a file outright.
- * Fresh objects each call.
+ *
+ * A child with no setting source has no hook command or plug-in the operator asked for, so `disableAllHooks` turns off
+ * what the CLI finds in its config folder anyway. The harness's own callbacks still run (OBSERVED, CLI 2.1.357,
+ * 25/12/2026 and 26/12/2026). Fresh objects each call.
  */
-export function buildChildSettings(): ChildSettings {
-  return { env: { ...FORCED_CHILD_ENV } };
+export function buildChildSettings(deny: readonly string[] = [], sources: readonly string[] = []): ChildSettings {
+  return {
+    env: { ...FORCED_CHILD_ENV },
+    ...(deny.length === 0 ? {} : { permissions: { deny: [...deny] } }),
+    ...(sources.length === 0 ? { disableAllHooks: true } : {}),
+  };
 }

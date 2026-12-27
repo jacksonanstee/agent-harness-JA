@@ -28,6 +28,7 @@ const RESULT: SdkMessage = {
 const bases: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const dir of bases.splice(0)) {
     try { chmodSync(join(dir, HOSTILE), 0o700); } catch { /* absent or not chmodded */ }
     rmSync(dir, { recursive: true, force: true });
@@ -154,6 +155,18 @@ describe('run stderr sinks strip bidi and default-ignorables from a hostile skil
       else delete process.env.ANTHROPIC_API_KEY;
     }
     expect(cap.stderr()).toContain('symlink');
+    expectCleanButReadable(cap.stderr());
+  });
+});
+
+describe('the refusal to work among the Claude files strips them from the path it names (ADR-0051)', () => {
+  it.each(['run', 'eval'])('%s', async (command) => {
+    const home = join(makeBase(), HOSTILE);
+    mkdirSync(join(home, '.claude', 'plugins'), { recursive: true });
+    const cap = capture(join(home, '.claude', 'plugins'));
+    vi.stubEnv('ANTHROPIC_API_KEY', 'unused');
+    expect(await main([command, 'hello'], { userDir: home })).toBe(2);
+    expect(cap.stderr()).toMatch(/^refusing to run: the working folder lies in /);
     expectCleanButReadable(cap.stderr());
   });
 });

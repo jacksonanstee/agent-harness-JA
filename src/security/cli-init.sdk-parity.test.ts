@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OFFERED_TOOLS } from '../internal/tool-targets.js';
 import { BUNDLED_AGENT_NAMES, cliFrontmatterBlock } from './agent-definitions.js';
@@ -32,10 +32,16 @@ interface CliReply {
   readonly init: { readonly tools: readonly string[]; readonly agents: readonly string[] };
 }
 
+/** The CLI asks the Keychain tool by name at every start: this one answers "not found" (44) and notes that it was asked. */
+function writeStandInSecurity(root: string): void {
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin', 'security'), `#!/bin/sh\n: > '${join(root, 'security-asked')}'\nexit 44\n`, { mode: 0o755 });
+}
+
 /** Starts the CLI, sends `initialize` and one prompt, and returns both replies; rejects when either is missing. */
 function askCli(root: string, extraArgs: readonly string[]): Promise<CliReply> {
   const env = {
-    PATH: process.env['PATH'] ?? '',
+    PATH: `${join(root, 'bin')}${delimiter}${process.env['PATH'] ?? ''}`,
     HOME: join(root, 'home'),
     CLAUDE_CONFIG_DIR: join(root, 'config'),
     ANTHROPIC_BASE_URL: UNREACHABLE,
@@ -90,6 +96,7 @@ describe('what the installed CLI loads and offers (ADR-0050)', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'cli-init-parity-')));
     const agentDir = join(root, 'project', '.claude', 'agents');
     for (const dir of [agentDir, join(root, 'home'), join(root, 'config')]) mkdirSync(dir, { recursive: true });
+    writeStandInSecurity(root);
     for (const [name, text] of AGENT_FILES) writeFileSync(join(agentDir, `${name}.md`), text);
     open = await askCli(root, []);
     listed = await askCli(root, ['--tools', OFFERED_TOOLS.join(',')]);
@@ -97,6 +104,10 @@ describe('what the installed CLI loads and offers (ADR-0050)', () => {
 
   afterAll(() => {
     if (root !== '') rmSync(root, { recursive: true, force: true });
+  });
+
+  it.skipIf(process.platform !== 'darwin')('the CLI asks the stand-in, not the Keychain tool', () => {
+    expect(existsSync(join(root, 'security-asked'))).toBe(true);
   });
 
   it('every tool a plain session offers has a ruling, and every agent is bundled or planted here', () => {

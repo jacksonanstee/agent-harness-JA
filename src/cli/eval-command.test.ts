@@ -10,12 +10,14 @@ import { DEFAULT_MAX_BUDGET_USD } from '../internal/limits.js';
 import { createMemoryStore } from '../memory/index.js';
 import { createLiveSession as createSession, fakeSpawnChild, promptHookFirst } from '../../test/prompt-hook.js';
 import type { QueryFn, QueryOptions, SdkHookCallback, SdkMessage, SessionDeps } from '../session/index.js';
-import { mergeLayers, parsePermissionSettings, SELF_PROTECTION_REASON } from '../security/index.js';
+import { mergeLayers, operatorClaudeFiles, parsePermissionSettings, SELF_PROTECTION_REASON } from '../security/index.js';
 import type { SettingSource } from '../security/index.js';
+import { load as loadSkills } from '../skills/index.js';
 import { createTelemetryStore, openTelemetryDatabase } from '../telemetry/index.js';
 import { exposedTools } from '../internal/tool-targets.js';
 import { USAGE } from './shared.js';
 import { spawnChildProcess } from '../session/child-process.js';
+import type { ClaudeFilesStart } from './claude-files-start.js';
 import { buildAdversary, makeEvalSessionFactory, parseEvalArgs } from './eval-command.js';
 
 const RESULT: SdkMessage = {
@@ -235,7 +237,7 @@ describe('buildAdversary', () => {
       const fake = fakeQuery([RESULT]);
       await buildAdversary(fake.query, 'claude-adversary-model')('p');
       expect(fake.captured[0]?.options?.env?.[name]).toBe('1');
-      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON });
+      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON, disableAllHooks: true });
     });
 
     it.each(['ENABLE_BETA_TRACING_DETAILED', 'OTEL_LOG_RAW_API_BODIES'])('holds %s off in env and in flag settings over an inherited "1"', async (name) => {
@@ -243,7 +245,7 @@ describe('buildAdversary', () => {
       const fake = fakeQuery([RESULT]);
       await buildAdversary(fake.query, 'claude-adversary-model')('p');
       expect(fake.captured[0]?.options?.env?.[name]).toBe('0');
-      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON });
+      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON, disableAllHooks: true });
     });
 
     // #251, #261: a tool-less child inherits an allowlist, not the operator's environment.
@@ -279,6 +281,21 @@ describe('buildAdversary', () => {
       expect(env).toMatchObject({ PATH: '/usr/bin:/bin', LC_ALL: 'C', https_proxy: 'http://127.0.0.1:1', AWS_PROFILE: 'bedrock', ANTHROPIC_API_KEY: 'fake-k', ANTHROPIC_BASE_URL: 'http://127.0.0.1:1', CLAUDE_CONFIG_DIR: '/cfg' });
       // Every name passed is the forced table's or one the tool-less allowlist admits.
       for (const name of Object.keys(env)) expect(name in FORCED_CHILD_ENV || isToollessAllowedName(name), name).toBe(true);
+    });
+
+    // ADR-0051: a script the agent runs can write the task sessions' config folder, the project and what is on the operator's PATH.
+    it("is started the way it was built with, in that folder; and in the operator's environment when it was built with none", async () => {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', '/shared');
+      vi.stubEnv('PATH', '/project/node_modules/.bin:/usr/bin');
+      const fake = fakeQuery([RESULT]);
+      await buildAdversary(fake.query, 'claude-adversary-model', { dir: '/own', spawn: fakeSpawnChild })('p');
+      await buildAdversary(fake.query, 'claude-adversary-model')('p');
+      const [own, plain] = fake.captured.map(({ options }) => options);
+      expect(own?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/own', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+      expect(own).toMatchObject({ cwd: '/own', spawnClaudeCodeProcess: fakeSpawnChild });
+      expect(plain?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/shared', PATH: '/project/node_modules/.bin:/usr/bin' });
+      expect(plain?.cwd).toBeUndefined();
+      expect(plain?.spawnClaudeCodeProcess).toBe(spawnChildProcess);
     });
   });
 
@@ -366,6 +383,7 @@ describe('R5: eval stays heuristic (pin 23)', () => {
         telemetry: createTelemetryStore(db),
         memory: createMemoryStore(db),
         selfProtection: SP_DIRS,
+        claudeFiles: CLAUDE_FILES,
         create: (deps, config) => {
           seen.push(deps);
           return createSession(deps, config);
@@ -382,8 +400,38 @@ describe('R5: eval stays heuristic (pin 23)', () => {
   });
 });
 
+// ADR-0051: the runner reads every skills folder before the first session. A program an earlier task left running can swap one after that.
+describe('the skills of a task', () => {
+  it.each([true, false])('come from what the runner kept, not from the folder again (kept: %s)', async (isKept) => {
+    const skillsDir = mkdtempSync(join(tmpdir(), 'ev-kept-'));
+    const kept = loadSkills(skillsDir);
+    const seen: SessionDeps[] = [];
+    const db = openTelemetryDatabase({ path: ':memory:' });
+    try {
+      const factory = makeEvalSessionFactory({
+        query: promptHookFirst(fakeQuery([RESULT]).query),
+        spawnChild: fakeSpawnChild,
+        security: { permissions: { rules: [] }, grantPolicy: { ungrantableTools: new Set(['Bash']) }, sandbox: {}, judge: null, sdk: { settingSources: [], allowedMcpServers: [] }, budget: { maxUsd: null }, warnings: [] },
+        telemetry: createTelemetryStore(db),
+        memory: createMemoryStore(db),
+        selfProtection: SP_DIRS,
+        claudeFiles: CLAUDE_FILES,
+        create: (deps, config) => {
+          seen.push(deps);
+          return createSession(deps, config);
+        },
+      });
+      await factory({ skillsDir, maxTurns: 1, ...(isKept && { skills: kept }) }).run('task');
+      expect(seen[0]?.loadSkills(skillsDir) === kept).toBe(isKept);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 // #188: a throwaway home/project for the self-protection roots.
 const SP_DIRS = { userDir: mkdtempSync(join(tmpdir(), 'ev-home-')), projectDir: mkdtempSync(join(tmpdir(), 'ev-proj-')), claudeConfigDir: undefined };
+const CLAUDE_FILES: ClaudeFilesStart = { files: operatorClaudeFiles({ home: SP_DIRS.userDir, cwd: SP_DIRS.projectDir }), childConfigDir: undefined, block: false, lines: [] };
 
 // Issue #140 I-1: the behavioural guard for the eval path's security-hook
 // registration (test/policy-corpus.test.ts keeps only a text pin on the call).
@@ -425,6 +473,7 @@ describe('the eval session registers the security hooks (#140, I-1)', () => {
         telemetry: createTelemetryStore(db),
         memory: createMemoryStore(db),
         selfProtection: SP_DIRS,
+        claudeFiles: CLAUDE_FILES,
       });
       await factory({ skillsDir: null, maxTurns: 1 }).run('task');
       expect(outputs).toEqual([
@@ -466,6 +515,7 @@ describe('the eval session carries the composed sdk.settingSources (#140, D2)', 
         telemetry: createTelemetryStore(db),
         memory: createMemoryStore(db),
         selfProtection: SP_DIRS,
+        claudeFiles: CLAUDE_FILES,
       });
       await factory({ skillsDir: null, maxTurns: 1 }).run('task');
       return fake.captured[0]?.options;
@@ -512,6 +562,7 @@ describe('the eval session carries the composed budget.maxUsd (#187)', () => {
         telemetry: createTelemetryStore(db),
         memory: createMemoryStore(db),
         selfProtection: SP_DIRS,
+        claudeFiles: CLAUDE_FILES,
       });
       await factory({ skillsDir: null, maxTurns: 1 }).run('task');
       return fake.captured[0]?.options;
@@ -564,6 +615,7 @@ describe('the eval session registers the self-protection deny (#188)', () => {
         telemetry: createTelemetryStore(db),
         memory: createMemoryStore(db),
         selfProtection: SP_DIRS,
+        claudeFiles: CLAUDE_FILES,
       });
       await factory({ skillsDir, maxTurns: 1 }).run('task');
       return outputs;

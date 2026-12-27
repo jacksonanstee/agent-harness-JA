@@ -841,7 +841,9 @@ No migration: the CHECK constrains `type`, not the payload (#152 D8's reasoning)
    clean" from "never checked". A run refused before the SDK is called (a refused
    agent file) writes neither this row nor `turn-cost`. Payload `{ state,
    unruledTools, unknownAgents, unruledToolCount, unknownAgentCount }`
-   (`src/telemetry/types.ts`), the same shape as `initCheck`.
+   (`src/telemetry/types.ts`), the same shape as `initCheck`. *Since 26/12/2026 (ADR-0051)
+   also `foreignPlugins` and `foreignPluginCount`, both or neither, only when a plug-in
+   was found; `found` then needs no tool or agent.*
 2. **Migration m006 follows the standing rule below:** m005's rebuild with one
    more literal in the CHECK, `rowid` copied explicitly, the three indexes
    recreated, diffed against m005 in `ddl-drift.test.ts` (whitespace collapsed, the CHECK clause normalised away), and row and rowid

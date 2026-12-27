@@ -15,4 +15,10 @@ describe('sdkStartLine (#140, ADR-0040 D2)', () => {
       '[harness] claude code settings: inherited (user, project, local); their permission rules, hooks, plugins, MCP servers and CLAUDE.md files apply to this run',
     );
   });
+
+  it('without "user" says that the user\'s own ~/.claude.json does not count (ADR-0051)', () => {
+    expect(sdkStartLine(['local', 'project'])).toBe(
+      '[harness] claude code settings: inherited (project, local); their permission rules, hooks, plugins, MCP servers and CLAUDE.md files apply to this run; what your ~/.claude.json holds for this project does not',
+    );
+  });
 });

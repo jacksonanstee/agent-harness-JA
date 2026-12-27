@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { CASE_INSENSITIVE_PLATFORM } from '../internal/tool-targets.js';
 import { linkedGitDirs } from './agent-definitions.js';
+import { operatorClaudeFiles } from './claude-files.js';
 import { gitRoots } from './git-protection.js';
 import { ownCodeDirs, ownCodeWarnings } from './own-code.js';
 import { buildProtectedRoots, selfProtectionHook, SelfProtectionViolation } from './self-protection.js';
@@ -945,7 +946,8 @@ describe('Bash paths with a space or an apostrophe', () => {
 
 describe('commands built to be slow to check', () => {
   const cost = async (command: string): Promise<{ time: number; allowed: boolean }> => {
-    const guard = selfProtectionHook(buildProtectedRoots({ userDir: home, projectDir: repo, skillsDir: null, dbPath: null, claudeConfigDir: undefined, installDir: base }));
+    const { folders: privateDirs } = operatorClaudeFiles({ home, cwd: repo });
+    const guard = selfProtectionHook(buildProtectedRoots({ userDir: home, projectDir: repo, skillsDir: null, dbPath: null, claudeConfigDir: undefined, installDir: base, privateDirs }));
     const start = process.cpuUsage();
     const allowed = await guard({ tool: 'Bash', args: { command } } as never).then(() => true, () => false);
     const { user, system } = process.cpuUsage(start);
@@ -983,6 +985,9 @@ describe('commands built to be slow to check', () => {
     ['40,000 shifts', `echo $((1${'<<1'.repeat(40_000)}))`, true],
     ['40,000 different words', Array.from({ length: 40_000 }, (_, i) => `a${i}/b`).join(' '), false],
     ['one quoted text of 40,000 different paths', `echo "${Array.from({ length: 40_000 }, (_, i) => `a${i}/b`).join(' ')}"`, false],
+    ['the home folder beside 9,900 different words', `ls ~ ${Array.from({ length: 9_900 }, (_, i) => `w${i}`).join(' ')}`, true],
+    ['the home folder beside 19,000 different words', `ls ~ ${Array.from({ length: 19_000 }, (_, i) => `w${i}`).join(' ')}`, false],
+    ['100 spellings of the home folder beside 150 words', `ls ${Array.from({ length: 100 }, (_, i) => `~${'/.'.repeat(i + 1)}`).join(' ')} ${Array.from({ length: 150 }, (_, i) => `w${i}`).join(' ')}`, false],
   ])('%s: checked quickly, or refused', async (_, command, allowed) => {
     const plain = Array(40_000).fill('x').join(' ');
     let result = await cost(command);

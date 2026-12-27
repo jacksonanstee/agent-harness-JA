@@ -92,8 +92,8 @@ describe('run registers the self-protection deny (#188)', () => {
     expect(outputs).toEqual([DENY, DENY, DENY, DENY]);
   });
 
-  // Round 3: the config directory is the one in the environment the child is handed, not a guess.
-  it('protects the projects and agent-memory directories of the CLAUDE_CONFIG_DIR the child receives', async () => {
+  // Round 3: the config directory is the one in the environment the child is handed, not a guess. ADR-0051: that is not the one the user named.
+  it('protects the CLAUDE_CONFIG_DIR the user named, and the folder the child receives instead', async () => {
     const d = dirs();
     const cfg = dir();
     vi.stubEnv('CLAUDE_CONFIG_DIR', cfg);
@@ -101,9 +101,10 @@ describe('run registers the self-protection deny (#188)', () => {
       const { outputs } = await drive(d, [
         { tool: 'Write', input: { file_path: join(cfg, 'projects', '-p', 'memory', 'MEMORY.md') } },
         { tool: 'Write', input: { file_path: join(cfg, 'agent-memory', 'general-purpose', 'MEMORY.md') } },
+        { tool: 'Read', input: { file_path: join(d.userDir, '.harness', 'claude-config', 'projects', '-p', 'x.jsonl') } },
         { tool: 'Write', input: { file_path: join(d.project, '.claude', 'agent-memory', 'general-purpose', 'MEMORY.md') } },
       ]);
-      expect(outputs).toEqual([DENY, DENY, DENY]);
+      expect(outputs).toEqual([DENY, DENY, DENY, DENY]);
     } finally {
       vi.unstubAllEnvs();
     }

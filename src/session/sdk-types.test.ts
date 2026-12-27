@@ -24,6 +24,7 @@ import type {
   PreToolUseHookSpecificOutput,
   SDKAPIRetryMessage,
   SDKCompactBoundaryMessage,
+  SDKInformationalMessage,
   SDKMessage,
   SDKPermissionDenial,
   SDKResultError,
@@ -150,7 +151,7 @@ describe('SDK hook-input type parity', () => {
 //      pin drops `abortController` or `maxBudgetUsd`, or changes the shape of
 //      its retry report, the rows' rationale is stale and typecheck reddens here.
 //   2. The harness seam (`QueryOptions`) carries exactly the keys pinned below
-//      (sixteen since issue #271 added `sandbox`, ADR-0048). Any further
+//      (twenty since ADR-0051 added `managedSettings`). Any further
 //      channel (a token or wall-clock ceiling, H-7's remainder; retries, H-8)
 //      grows the seam, this reddens, and the row is rewritten in the same change.
 
@@ -207,7 +208,8 @@ const _viewReadsNoDurationApiMs: Assignable<'duration_api_ms', keyof SdkResultMe
 // and `sandbox` (#271, primary query only, when the caller asks for it).
 // and `cwd` and `effort` (#244, the review-catch reviewer only).
 // and `settingsDelivery` (every child: the flag settings go over stdin, ADR-0050).
-// Nineteen keys. The judge passes all five isolation keys; since ADR-0040 the
+// and `managedSettings` (ADR-0051, beside `sandbox`).
+// Twenty keys. The judge passes all five isolation keys; since ADR-0040 the
 // SESSION passes `settingSources`, `strictMcpConfig` and (#105) `tools` from `buildSessionIsolation`.
 const _seamExact: ExactKeys<
   QueryOptions,
@@ -228,6 +230,7 @@ const _seamExact: ExactKeys<
   | 'verbatimPrompts'
   | 'settingsDelivery'
   | 'sandbox'
+  | 'managedSettings'
   | 'cwd'
   | 'effort'
 > = true;
@@ -247,6 +250,16 @@ const _sandboxNoExtra: NoExtraKeys<NonNullable<QueryOptions['sandbox']>, Declare
 const _sandboxKeyCheckBites: NoExtraKeys<{ notAnSdkKey: true }, DeclaredKeys<NonNullable<Options['sandbox']>>> = false;
 const _sandboxFsNoExtra: NoExtraKeys<NonNullable<QueryOptions['sandbox']>['filesystem'], NonNullable<NonNullable<Options['sandbox']>['filesystem']>> = true;
 const _sandboxNetNoExtra: NoExtraKeys<NonNullable<QueryOptions['sandbox']>['network'], NonNullable<NonNullable<Options['sandbox']>['network']>> = true;
+// ADR-0051: the same for the credential list. The CLI ignores a key it does not know, and drops `managedSettings` it cannot read without a word.
+type SdkCredentials = NonNullable<NonNullable<Options['sandbox']>['credentials']>;
+const _sandboxCredNoExtra: NoExtraKeys<NonNullable<QueryOptions['sandbox']>['credentials'], DeclaredKeys<SdkCredentials>> = true;
+const _sandboxCredFileNoExtra: NoExtraKeys<NonNullable<QueryOptions['sandbox']>['credentials']['files'][number], DeclaredKeys<NonNullable<SdkCredentials['files']>[number]>> = true;
+type ManagedSandbox = NonNullable<QueryOptions['managedSettings']>['sandbox'];
+type SdkManagedSandbox = NonNullable<NonNullable<Options['managedSettings']>['sandbox']>;
+const _managedMirrorsSdk: Assignable<NonNullable<QueryOptions['managedSettings']>, NonNullable<Options['managedSettings']>> = true;
+const _managedNoExtra: NoExtraKeys<ManagedSandbox, DeclaredKeys<SdkManagedSandbox>> = true;
+const _managedFsNoExtra: NoExtraKeys<ManagedSandbox['filesystem'], DeclaredKeys<NonNullable<SdkManagedSandbox['filesystem']>>> = true;
+const _managedKeyCheckBites: NoExtraKeys<{ notAnSdkKey: true }, DeclaredKeys<NonNullable<SdkManagedSandbox['filesystem']>>> = false;
 const _cwdMirrorsSdk: Assignable<NonNullable<QueryOptions['cwd']>, NonNullable<Options['cwd']>> = true;
 const _effortMirrorsSdk: Assignable<NonNullable<QueryOptions['effort']>, NonNullable<Options['effort']>> = true;
 // #251: the spawn key mirrors the SDK's, harness -> SDK: a harness spawn function is one the SDK accepts,
@@ -349,6 +362,12 @@ describe('roadmap pins for requirements H-7 and H-8 (issue #101)', () => {
       _sandboxKeyCheckBites,
       _sandboxFsNoExtra,
       _sandboxNetNoExtra,
+      _sandboxCredNoExtra,
+      _sandboxCredFileNoExtra,
+      _managedMirrorsSdk,
+      _managedNoExtra,
+      _managedFsNoExtra,
+      _managedKeyCheckBites,
       _spawnMirrorsSdk,
       _spawnOptionsFromSdk,
       _spawnedProcessToSdk,
@@ -549,6 +568,19 @@ const _boundarySubtypeKnown: Same<SDKCompactBoundaryMessage['subtype'], 'compact
 describe('issue #258 full-context type parity', () => {
   it('holds at compile time', () => {
     expect([_preCompactIsAHookKey, _preCompactInputToView, _contextFullReasonsKnown, _boundarySubtypeKnown]).toBeDefined();
+  });
+});
+
+// ADR-0051: the fields the dropped-settings stop reads (settings-dropped.ts). The SDK declares the tag but none of its values, so
+// the value is checked against the installed CLI, in settings-types.sdk-parity.test.ts.
+const _informationalIsStreamMember: Assignable<SDKInformationalMessage, SDKMessage> = true;
+const _informationalIsSystem: Same<SDKInformationalMessage['type'], 'system'> = true;
+const _informationalTag: Same<SDKInformationalMessage['tag'], string | undefined> = true;
+const _informationalContent: Same<SDKInformationalMessage['content'], string> = true;
+
+describe('dropped-settings message type parity', () => {
+  it('holds at compile time', () => {
+    expect([_informationalIsStreamMember, _informationalIsSystem, _informationalTag, _informationalContent]).toBeDefined();
   });
 });
 

@@ -293,6 +293,9 @@ export interface InitCheckPayload {
   unknownAgents: string[];
   unruledToolCount: number;
   unknownAgentCount: number;
+  /** Paths of plugins that are not the CLI's own (ADR-0051), with their count: both or neither. Absent when none was found, and on every row from before 26/12/2026. */
+  foreignPlugins?: string[];
+  foreignPluginCount?: number;
 }
 
 /**

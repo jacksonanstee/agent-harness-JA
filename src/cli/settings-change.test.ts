@@ -13,7 +13,8 @@ import { runEval } from './eval-command.js';
 // Issue #264, end to end through the command line: a settings file the bundled CLI loads changes during a
 // run. `run` exits 2 and leaves a marker; the next run is refused while the file is as it was left; `eval`
 // stops the whole pack (owner ruling 5). The real watch reads real files, in temporary directories: the home
-// directory through the `userDir` seam, the CLI's config directory through CLAUDE_CONFIG_DIR, the project
+// directory through the `userDir` seam, the CLI's config directory through CLAUDE_CONFIG_DIR (inside
+// `~/.harness`, or the command would replace it, ADR-0051), the project
 // through a spied `process.cwd()`.
 
 const HOOKS = JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'true' }] }] } });
@@ -39,7 +40,7 @@ function world() {
   const root = mkdtempSync(join(tmpdir(), 'settings-change-'));
   tmp.push(root);
   const userDir = join(root, 'home');
-  const cfg = join(root, 'cfg');
+  const cfg = join(userDir, '.harness', 'cfg');
   const project = join(root, 'proj');
   // A `.git` entry makes the project its own root, so the list of project settings files stops there.
   for (const d of [userDir, cfg, join(project, '.git')]) mkdirSync(d, { recursive: true });
@@ -224,7 +225,6 @@ describe('run: a settings file that changes during the run (#264)', () => {
     const w = world();
     mkdirSync(join(w.project, '.claude'));
     writeFileSync(join(w.project, '.claude', 'settings.json'), JSON.stringify({ permissions: { deny: ['WebFetch'] } }));
-    mkdirSync(join(w.userDir, '.harness'));
     writeFileSync(join(w.userDir, '.harness', 'settings.json'), JSON.stringify({ sdk: { settingSources: ['project'] } }));
     const code = await main(runArgs(w.root), { userDir: w.userDir, importSdk: async () => ({ query: promptHookFirst(turn(() => undefined)) }), spawnChild: fakeSpawnChild });
     expect(code).toBe(0);
@@ -312,7 +312,7 @@ describe('eval: a detection stops the pack (#264, owner ruling 5)', () => {
   function evalTurn(during: () => void, seen: { prompts: string[] }): QueryFn {
     return (args) => {
       seen.prompts.push(args.prompt);
-      const child = args.options?.spawnClaudeCodeProcess?.({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], env: {}, signal: new AbortController().signal });
+      const child = args.options?.spawnClaudeCodeProcess?.({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], env: args.options.env ?? {}, signal: new AbortController().signal });
       if (child !== undefined) children.push(child);
       return (async function* () {
         const context = { signal: new AbortController().signal };

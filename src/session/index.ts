@@ -5,6 +5,9 @@ export { settingsEnvScanFor } from './settings-env-gate.js';
 export type { SettingsEnvScanFn } from './settings-env-gate.js';
 // #251: the hook canary's error and its fixed reason.
 export { CHILD_NOT_OWNED_REASON, ChildNotOwned, HOOK_CANARY_REASON, HookCanaryMissed } from './hook-canary.js';
+// ADR-0051: the error of a run whose CLI said that it left settings out.
+export { SettingsNotInEffect } from './settings-dropped.js';
+export { ClaudeFilesBlockRefused } from './blocked-spawn.js';
 // #264: the settings-change stop's error, its fixed reasons, and the real watch for a home directory.
 export {
   assertNoPendingSettingsChange,
@@ -85,6 +88,7 @@ export type {
   SdkPreCompactMatcher,
   SettingsWatch,
   Session,
+  SessionClaudeFiles,
   SessionConfig,
   SessionDeps,
   SessionJudge,
@@ -93,4 +97,5 @@ export type {
   SkillDropReason,
   SessionResult,
   SpawnChildFn,
+  ToollessCli,
 } from './types.js';

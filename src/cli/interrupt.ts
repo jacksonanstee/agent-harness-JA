@@ -27,9 +27,18 @@ const END_SIGNALS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const;
  * normal exit (review-catch, #244: a paid child must not outlive the harness).
  * `cleanup` must be synchronous. SIGKILL cannot be caught, so it is not
  * covered. Returns an uninstall for the end of the run.
+ *
+ * Beside another SIGINT listener it leaves Ctrl-C to that one: `run`'s own
+ * (installSigintHandler) stops the run at the first and removes itself, so
+ * the second ends the process here.
  */
 export function onHarnessEnd(cleanup: () => void): () => void {
-  const signals = Object.entries(END_SIGNALS).map(([signal, code]) => [signal, () => process.exit(code)] as const);
+  const signals = Object.entries(END_SIGNALS).map(([signal, code]) => {
+    const end = (): void => {
+      if (signal !== 'SIGINT' || process.listenerCount(signal) === 1) process.exit(code);
+    };
+    return [signal, end] as const;
+  });
   for (const [signal, handler] of signals) process.on(signal, handler);
   process.on('exit', cleanup);
   return () => {

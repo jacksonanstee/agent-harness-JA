@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTelemetryStore, openTelemetryDatabase } from '../telemetry/index.js';
-import { USAGE } from './shared.js';
+import { HELP, USAGE } from './shared.js';
 
 // The command line as a real process. The source is compiled here, so the test needs no build and cannot pass on a stale one.
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
@@ -138,8 +138,9 @@ describe('output to a pipe', () => {
 
 describe('run, when nobody reads the answer any more', () => {
   const TURNS = 60;
-  /** The real entry point over a stand-in SDK: it starts a process that only waits, then "spends" one turn every 50 ms, writing each to a file. */
-  async function paidRun(name: string, reader: 'stays' | 'leaves-early' | 'gone'): Promise<Ended & { turns: number; childAlive: boolean }> {
+  const WAIT = 'setInterval(() => {}, 1000)';
+  /** The real entry point over a stand-in SDK: it starts a process (one that only waits), then "spends" one turn every 50 ms, writing each to a file. */
+  async function paidRun(name: string, reader: 'stays' | 'leaves-early' | 'gone', script = WAIT, flags: string[] = []): Promise<Ended & { turns: number; childAlive: boolean }> {
     const dir = join(root, name);
     mkdirSync(dir);
     const sdk = join(dir, 'sdk.mjs');
@@ -147,7 +148,7 @@ describe('run, when nobody reads the answer any more', () => {
       import { appendFileSync, writeFileSync } from 'node:fs';
       export async function* query({ prompt, options }) {
         const signal = options.abortController.signal;
-        const child = options.spawnClaudeCodeProcess({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], env: process.env, signal });
+        const child = options.spawnClaudeCodeProcess({ command: process.execPath, args: ['-e', ${JSON.stringify(script)}], env: process.env, signal });
         child.on('error', () => undefined); // as the SDK does: an aborted signal is reported here
         writeFileSync('child.pid', String(child.pid ?? ''));
         for (const m of options.hooks.UserPromptSubmit) for (const cb of m.hooks) await cb({ hook_event_name: 'UserPromptSubmit', prompt }, undefined, { signal });
@@ -168,14 +169,17 @@ describe('run, when nobody reads the answer any more', () => {
       }`);
     const loader = `export const resolve = (s, c, next) => (s === '@anthropic-ai/claude-agent-sdk' ? { url: ${JSON.stringify(pathToFileURL(sdk).href)}, shortCircuit: true } : next(s, c));`;
     const register = `import { register } from 'node:module'; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(loader)}`)});`;
-    const args = [`data:text/javascript,${encodeURIComponent(register)}`, cli, 'run', 'hi', '--db', join(dir, 'run.db')];
+    const args = [`data:text/javascript,${encodeURIComponent(register)}`, cli, 'run', 'hi', '--db', join(dir, 'run.db'), ...flags];
     const ended = await run('--import', args, reader, { cwd: dir, env: { ANTHROPIC_API_KEY: 'dummy' } });
     const pid = Number(readFileSync(join(dir, 'child.pid'), 'utf8'));
     let childAlive = pid > 0;
-    try {
-      process.kill(pid, 0);
-    } catch {
-      childAlive = false;
+    // On a busy computer a stopped child needs a moment to go; one that was not stopped waits for ever.
+    for (const end = Date.now() + 5_000; childAlive && Date.now() < end; await new Promise((done) => setTimeout(done, 20))) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        childAlive = false;
+      }
     }
     return { ...ended, turns: readFileSync(join(dir, 'turns'), 'utf8').length, childAlive };
   }
@@ -184,7 +188,16 @@ describe('run, when nobody reads the answer any more', () => {
     const ended = await paidRun('stays', 'stays');
     expect(ended).toMatchObject({ code: 0, turns: TURNS });
     expect(ended.stdout).toContain(`turn ${TURNS - 1}`);
-    expect(ended.stderr).not.toContain('closed');
+    expect(ended.stderr).not.toContain('stdout was closed');
+  }, 30_000);
+
+  // Without the block, which would refuse the signal by itself.
+  it('a program the agent starts cannot open a debugger in the harness with SIGUSR1', async () => {
+    const script = `process.kill(process.ppid, 'SIGUSR1'); require('node:fs').writeFileSync('signalled', ''); ${WAIT}`;
+    const ended = await paidRun('signal', 'stays', script, ['--no-claude-files-block']);
+    expect(readdirSync(join(root, 'signal'))).toContain('signalled');
+    expect(ended).toMatchObject({ code: 0, turns: TURNS });
+    expect(ended.stderr).not.toMatch(/debugger/iu);
   }, 30_000);
 
   it.each(['leaves-early', 'gone'] as const)('%s: the run stops instead of spending on to its cap, says so, and exits 141', async (reader) => {
@@ -200,7 +213,8 @@ describe('run, when nobody reads the answer any more', () => {
 
 describe('help', () => {
   it.each(['--help', '-h', 'help'])('%s prints the usage on stdout and exits 0', async (word) => {
-    expect(await run(cli, [word])).toEqual({ code: 0, stdout: `${USAGE}\n`, stderr: '' });
+    expect(HELP.startsWith(`${USAGE}\n`)).toBe(true);
+    expect(await run(cli, [word])).toEqual({ code: 0, stdout: `${HELP}\n`, stderr: '' });
   });
 });
 

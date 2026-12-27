@@ -11,7 +11,7 @@ export const INIT_CHECK_ROW_STATES = Object.keys(STATE_PRESENCE) as readonly Ini
 const STATE_SET: ReadonlySet<string> = new Set(INIT_CHECK_ROW_STATES);
 
 /** The closed key set, checked first: no text can ride on the row under another key. */
-const KEYS: ReadonlySet<string> = new Set(['state', 'unruledTools', 'unknownAgents', 'unruledToolCount', 'unknownAgentCount']);
+const KEYS: ReadonlySet<string> = new Set(['state', 'unruledTools', 'unknownAgents', 'unruledToolCount', 'unknownAgentCount', 'foreignPlugins', 'foreignPluginCount']);
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
@@ -30,15 +30,18 @@ function isCappedList(list: unknown, count: number): list is string[] {
   return true;
 }
 
-/** `found` exactly when a count is above zero; `clean` and `not-run` carry nothing. */
-const stateAgrees = (state: string, unruledToolCount: number, unknownAgentCount: number): boolean =>
-  (state === 'found') === (unruledToolCount + unknownAgentCount > 0);
+/** Both keys absent, or a list with at least one name: the check adds them only when it found one. */
+const isPluginPair = (list: unknown, count: unknown): boolean =>
+  (list === undefined && count === undefined) || (isCount(count) && count > 0 && isCappedList(list, count));
+
+/** `found` exactly when something is; `clean` and `not-run` carry nothing. */
+const stateAgrees = (state: string, found: boolean): boolean => (state === 'found') === found;
 
 export function isInitCheckPayload(value: unknown): value is InitCheckPayload {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   if (Object.keys(row).some((key) => !KEYS.has(key))) return false;
-  const { state, unruledTools, unknownAgents, unruledToolCount, unknownAgentCount } = row;
+  const { state, unruledTools, unknownAgents, unruledToolCount, unknownAgentCount, foreignPlugins, foreignPluginCount } = row;
   return (
     typeof state === 'string' &&
     STATE_SET.has(state) &&
@@ -46,7 +49,8 @@ export function isInitCheckPayload(value: unknown): value is InitCheckPayload {
     isCount(unknownAgentCount) &&
     isCappedList(unruledTools, unruledToolCount) &&
     isCappedList(unknownAgents, unknownAgentCount) &&
-    stateAgrees(state, unruledToolCount, unknownAgentCount)
+    isPluginPair(foreignPlugins, foreignPluginCount) &&
+    stateAgrees(state, unruledToolCount + unknownAgentCount > 0 || foreignPlugins !== undefined)
   );
 }
 
@@ -59,5 +63,6 @@ export function sanitizeInitCheckPayload(payload: InitCheckPayload): InitCheckPa
     ...payload,
     unruledTools: payload.unruledTools.map(cleanName),
     unknownAgents: payload.unknownAgents.map(cleanName),
+    ...(payload.foreignPlugins === undefined ? {} : { foreignPlugins: payload.foreignPlugins.map(cleanName) }),
   };
 }

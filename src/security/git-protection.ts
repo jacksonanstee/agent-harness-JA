@@ -3,6 +3,7 @@ import type { Stats } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import { readBounded } from '../internal/bounded-read.js';
+import { foldCase } from '../internal/tool-targets.js';
 import { linkedGitDirs, MAX_GIT_FILE_BYTES } from './agent-definitions.js';
 
 /**
@@ -136,10 +137,10 @@ export function gitRoots(cwd: string, home: string): GitRoots {
 }
 
 /** The program a word names: without its folder, and without a `$()` or `${…}` in front, which can be empty. */
-export const name = (word: string): string => word.slice(Math.max(...['/', ')', '}'].map((end) => word.lastIndexOf(end))) + 1).toLowerCase();
+export const name = (word: string): string => foldCase(word.slice(Math.max(...['/', ')', '}'].map((end) => word.lastIndexOf(end))) + 1));
 /** Commands that put something in place of, or work from inside, a folder they are given. */
 const PLACES = new Set(['cp', 'mv', 'ln', 'tee', 'ditto', 'cd', 'pushd']);
-export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'eval']);
+export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'csh', 'tcsh', 'fish', 'eval', 'trap']);
 /** git's own options that take the next word as their value. */
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source', '--shallow-file']);
 /** Options of `git config` that take a value: the next word, unless it is glued on. None of them says whether it reads or writes. */
@@ -155,7 +156,7 @@ const TEMPLATE_OPTION = /^--t(?!a)/u;
 const PLAIN_KEYS = /^(?:user\.(?:name|email)|init\.defaultbranch|pull\.(?:rebase|ff)|push\.(?:default|autosetupremote)|fetch\.prune|core\.(?:autocrlf|eol|filemode|ignorecase|longpaths|quotepath)|(?:commit|tag)\.gpgsign|color\.ui|advice\.\w+)$/iu;
 
 /** The words of a command without its redirections. */
-function withoutRedirects(words: readonly string[]): string[] {
+export function withoutRedirects(words: readonly string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < words.length; i += 1) {
     if (words[i] === '>' || words[i] === '<') i += 1;

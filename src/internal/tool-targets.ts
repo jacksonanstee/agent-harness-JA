@@ -43,9 +43,10 @@ export interface ToolTarget {
   readonly missingMeansCwd?: boolean;
   /**
    * The tool writes a LOCAL file at the target (issue #188, ADR-0042): the
-   * self-protection deny applies to it. Required on every entry, so a new
-   * tool cannot be added without the choice (the SDK carries no read/write
-   * flag to derive it from). Read, Glob and Grep read; Projects reads for
+   * whole self-protection deny applies to it, and to a tool that only reads
+   * the part for the user's own Claude files (ADR-0051). Required on every
+   * entry, so a new tool cannot be added without the choice (the SDK carries
+   * no read/write flag to derive it from). Read, Glob and Grep read; Projects reads for
    * upload; Workflow reads and runs a script; EnterWorktree switches
    * into (or creates) a worktree. Always false for `kind: 'command'`:
    * commands are covered by kind.
@@ -383,11 +384,27 @@ export const exposedTools = (inheritsSettings: boolean): string[] =>
 export const CASE_INSENSITIVE_PLATFORM =
   process.platform === 'darwin' || process.platform === 'win32';
 
+/** The Mac's data volume, folded: `/System/Volumes/Data/Users/x` opens the same file as `/Users/x`. */
+export const MAC_DATA_VOLUME = '/system/volumes/data';
+
+/**
+ * One spelling for every spelling a case-insensitive disk takes for the same name. Lower case alone is not enough: there `ſ`
+ * is `s`, `ß` is `ss` and the ligature `ﬁ` is `fi`, which only upper case brings together. A dotless `ı` stays itself, as on
+ * disk: its upper case is `I`.
+ */
+export function foldCase(text: string): string {
+  return text
+    .normalize('NFC')
+    .replace(/[^ı]+/gu, (run) => run.toLowerCase().toUpperCase().toLowerCase())
+    .normalize('NFC');
+}
+
 /**
  * Canonical form for path comparison: Unicode NFC normalization, then lexical
  * resolve (collapses `.`/`..`, anchors relative paths at cwd), then case
- * folding on case-insensitive platforms. Both sides of every path comparison
- * must go through this.
+ * folding on case-insensitive platforms, and on macOS the data volume's second
+ * path to a file taken off. Both sides of every path comparison must go
+ * through this.
  *
  * NFC folding closes the same "same file, different string" bypass as case
  * folding, on the orthogonal Unicode-form axis: an accented character has
@@ -409,5 +426,8 @@ export function canonicalizePath(
   caseInsensitive: boolean = CASE_INSENSITIVE_PLATFORM,
 ): string {
   const resolved = resolve(path).normalize('NFC');
-  return caseInsensitive ? resolved.toLowerCase() : resolved;
+  if (!caseInsensitive) return resolved;
+  const folded = foldCase(resolved);
+  if (process.platform !== 'darwin' || !`${folded}/`.startsWith(`${MAC_DATA_VOLUME}/`)) return folded;
+  return folded.slice(MAC_DATA_VOLUME.length) || '/';
 }

@@ -1,4 +1,5 @@
 import { formatUsd } from '../internal/money.js';
+import { CONTEXT_FULL_SUBTYPE } from '../session/index.js';
 import type { CliDeniedToolCall, SessionRefusal, SessionResult } from '../session/index.js';
 import { sanitizeDiagnostic, sanitizeForTerminal, WARNING_PREFIX } from './shared.js';
 
@@ -152,4 +153,59 @@ export function formatCliDeniedWarning(cliDenied: readonly CliDeniedToolCall[]):
         `(not this harness's hooks; with inherited settings, the operator's own hooks may count here; see ADR-0040): ${tools}`,
     )}`
   );
+}
+
+/**
+ * The stderr line naming why a run ended without success (issue #187, D4 and
+ * D7), or null for success or no result. A budget stop names the cap and the
+ * SDK's own cost figure, which can exceed the cap: the SDK checks it after
+ * each turn, and prices some models above list (#212).
+ */
+export function formatStopLine(result: Pick<SessionResult, 'resultSubtype' | 'costUsd' | 'maxBudgetUsd'>): string | null {
+  if (result.resultSubtype === null || result.resultSubtype === 'success') return null;
+  if (result.resultSubtype === 'error_max_budget_usd') {
+    const cost = result.costUsd === null ? 'n/a' : formatUsd(result.costUsd);
+    return (
+      `[harness] budget: run stopped at the ${formatUsd(result.maxBudgetUsd)} cap after the turn that crossed it ` +
+      `(SDK-reported cost ${cost}; the cap is checked after each turn, ADR-0041)`
+    );
+  }
+  if (result.resultSubtype === CONTEXT_FULL_SUBTYPE) {
+    return (
+      '[harness] stopped: the context is full, so the run ended before the task was done; ' +
+      `split the task or read less per turn (result=${formatTokenField(result.resultSubtype)})`
+    );
+  }
+  return `[harness] stopped: the run ended without success (result=${formatTokenField(result.resultSubtype)})`;
+}
+
+/**
+ * Issue #84 (D5/U-5) and #145 B2a (spec D5): a one-line summary of the model-facing
+ * controls, and a WARNING line whenever a rewrite did not land clean or a failed
+ * call's output could only be annotated (never rewritten). Counts only — no secret
+ * bytes. `rewrite(s) applied` counts the redaction pass only; an applied withhold
+ * is counted once, under its own word (r2 N3b). The problem clause stays kind-blind.
+ */
+export function formatModelFacingLines(result: Pick<SessionResult, 'outputRewrites' | 'outputAnnotations'>): string[] {
+  const appliedRewrites = result.outputRewrites.filter((r) => r.outcome === 'applied' && r.kind !== 'withhold').length;
+  const appliedWithholds = result.outputRewrites.filter((r) => r.kind === 'withhold' && r.outcome === 'applied').length;
+  const problemRewrites = result.outputRewrites.filter(
+    (r) =>
+      r.outcome === 'leaked' ||
+      r.outcome === 'unobserved' ||
+      r.outcome === 'unrewritten' ||
+      r.outcome === 'failed-closed',
+  ).length;
+  const failureAnnotations = result.outputAnnotations.filter((a) => a.phase === 'post-tool-failure').length;
+  const summary =
+    `[harness] model-facing: ${appliedRewrites} rewrite(s) applied, ` +
+    `${result.outputAnnotations.length} injection note(s)` +
+    (appliedWithholds > 0 ? `, ${appliedWithholds} withhold(s) applied` : '');
+  if (problemRewrites === 0 && failureAnnotations === 0) return [summary];
+  return [
+    summary,
+    `${WARNING_PREFIX}model-facing enforcement incomplete: ${problemRewrites} rewrite(s) ` +
+      `leaked/unobserved/unrewritten/failed-closed, ${failureAnnotations} failed-call result(s) ` +
+      'annotated but NOT rewritten (no rewrite channel on a failed call, #84)',
+  ];
 }

@@ -29,6 +29,9 @@ const FOUND: InitCheckPayload = {
   unknownAgentCount: 1,
 };
 
+/** ADR-0051: the plugins that are not the CLI's own; both keys or neither, so a row from before them is still valid. */
+const PLUGINS = { foreignPlugins: ['/h/config/dev-mods/p', '(non-string)'], foreignPluginCount: 2 };
+
 const names = (n: number, prefix = 'T'): string[] => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
 function write(payload: unknown) {
@@ -55,6 +58,9 @@ describe('init-check rows (#232)', () => {
     ['found, agents only', { ...FOUND, unruledTools: [], unruledToolCount: 0 }],
     ['found, a list at the cap with more beyond it', { ...FOUND, unruledTools: names(INIT_CHECK_ROW_LIST_MAX), unruledToolCount: 40 }],
     ['found, a name at the length cap', { ...FOUND, unruledTools: [`${'x'.repeat(INIT_CHECK_ROW_NAME_MAX - 1)}…`], unruledToolCount: 1 }],
+    ['found, plugins only', { ...CLEAN, state: 'found' as const, ...PLUGINS }],
+    ['found, all three', { ...FOUND, ...PLUGINS }],
+    ['found, plugins at the cap with more beyond it', { ...FOUND, foreignPlugins: names(INIT_CHECK_ROW_LIST_MAX), foreignPluginCount: 40 }],
   ])('a valid %s row round-trips unchanged', (_label, payload) => {
     const { result, rows } = write(payload);
     expect(result.ok).toBe(true);
@@ -117,12 +123,25 @@ describe('init-check rows (#232)', () => {
     expectRejected({ ...CLEAN, state: 'found' });
   });
 
+  it('holds plugins to the same list, count and state rules, and refuses one key without the other or a row that names none', () => {
+    expectRejected({ ...FOUND, foreignPlugins: PLUGINS.foreignPlugins });
+    expectRejected({ ...FOUND, foreignPluginCount: 2 });
+    expectRejected({ ...FOUND, foreignPlugins: [], foreignPluginCount: 0 });
+    expectRejected({ ...CLEAN, foreignPlugins: [], foreignPluginCount: 0 });
+    expectRejected({ ...CLEAN, ...PLUGINS });
+    expectRejected({ ...NOT_RUN, ...PLUGINS });
+    for (const foreignPlugins of ['/h/p', [null, '/h/p'], ['/h/p'], ['x'.repeat(INIT_CHECK_ROW_NAME_MAX + 1), '/h/p']]) expectRejected({ ...FOUND, ...PLUGINS, foreignPlugins });
+    for (const foreignPluginCount of [-1, 1.5, 3, '2', null]) expectRejected({ ...FOUND, ...PLUGINS, foreignPluginCount });
+    expectRejected({ ...FOUND, foreignPlugins: names(INIT_CHECK_ROW_LIST_MAX + 1), foreignPluginCount: INIT_CHECK_ROW_LIST_MAX + 1 });
+  });
+
   it('sanitises the names on write, keeping their length', () => {
-    const { result, rows } = write({ ...FOUND, unruledTools: ['a\u0007b', 'c\u202Ed'], unruledToolCount: 2 });
+    const { result, rows } = write({ ...FOUND, unruledTools: ['a\u0007b', 'c\u202Ed'], unruledToolCount: 2, foreignPlugins: ['/\u0007p', '/\u202Ep'], foreignPluginCount: 2 });
     expect(result.ok).toBe(true);
     const payload = rows[0]?.payload as InitCheckPayload;
-    for (const name of payload.unruledTools) expect(name).not.toMatch(/[\u0000-\u001f\u007f\u202A-\u202E\u2066-\u2069]/);
+    for (const name of [...payload.unruledTools, ...(payload.foreignPlugins ?? [])]) expect(name).not.toMatch(/[\u0000-\u001f\u007f\u202A-\u202E\u2066-\u2069]/);
     expect(payload.unruledTools.map((n) => n.length)).toEqual([3, 3]);
+    expect(payload.foreignPlugins?.map((n) => n.length)).toEqual([3, 3]);
     expect(payload.state).toBe('found');
     expect(payload.unruledToolCount).toBe(2);
   });

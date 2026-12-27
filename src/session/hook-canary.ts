@@ -116,13 +116,16 @@ export const CHILD_NOT_OWNED_REASON =
 const NOT_OWNED_STOP_WARNING =
   'child not owned: the harness holds no process to signal, so the CLI process was asked to stop and may have run for about two more seconds';
 
-const KILL_WARNINGS: Readonly<Record<ChildKillOutcome, string>> = Object.freeze({
-  killed: 'hook canary missed: the CLI process was frozen, then killed',
-  'killed-partly': 'hook canary missed: the CLI process was killed, but the harness may not have found and killed every process it had started, and one may still be running',
-  'not-owned': 'hook canary missed: the harness held no process to kill, so the CLI process was asked to stop and may have run for about two more seconds',
-  'already-gone': 'hook canary missed: the CLI process had already exited',
-  failed: 'hook canary missed: the CLI process could not be killed; it was asked to stop and may have run for about two more seconds',
+const KILL_WORDS: Readonly<Record<ChildKillOutcome, string>> = Object.freeze({
+  killed: 'the CLI process was frozen, then killed',
+  'killed-partly': 'the CLI process was killed, but the harness may not have found and killed every process it had started, and one may still be running',
+  'not-owned': 'the harness held no process to kill, so the CLI process was asked to stop and may have run for about two more seconds',
+  'already-gone': 'the CLI process had already exited',
+  failed: 'the CLI process could not be killed; it was asked to stop and may have run for about two more seconds',
 });
+
+/** What the kill did, as a warning of the stop that made it. */
+export const killLine = (stop: string, outcome: ChildKillOutcome): string => `${stop}: ${KILL_WORDS[outcome]}`;
 
 /** Thrown by `Session.run` when the canary did not fire. The run is stopped first; the stop hook and the telemetry rows are still written. */
 export class HookCanaryMissed extends Error {
@@ -184,7 +187,7 @@ export function createHookCanary(child: Pick<ChildOwner, 'owned' | 'kill'>): Hoo
       }
       if (fired) return null;
       const outcome = child.kill();
-      return { error: new HookCanaryMissed(outcome), warnings: [`hook canary missed: ${HOOK_CANARY_REASON}`, KILL_WARNINGS[outcome]] };
+      return { error: new HookCanaryMissed(outcome), warnings: [`hook canary missed: ${HOOK_CANARY_REASON}`, killLine('hook canary missed', outcome)] };
     },
   };
 }

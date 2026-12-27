@@ -379,6 +379,18 @@ describe('grantFor (#140, D-7, D-8): the one decision that a rule allow is a gra
   });
 });
 
+describe('a path rule on everything under the root', () => {
+  const decide = (match: string): string => createPermissionEvaluator({ rules: [rule({ tool: 'Read', match, decision: 'deny' })] }).evaluate('Read', { file_path: '/etc/hosts' }).decision;
+
+  it('matches an absolute path', () => {
+    expect(decide('/*')).toBe('deny');
+  });
+
+  it.skipIf(process.platform !== 'darwin')('matches one by way of the data volume too', () => {
+    expect(decide('/System/Volumes/Data/*')).toBe('deny');
+  });
+});
+
 describe('permissionHook', () => {
   const grantAll: GrantPolicy = { ungrantableTools: new Set() };
   const bashWithheld: GrantPolicy = { ungrantableTools: new Set(['Bash']) };

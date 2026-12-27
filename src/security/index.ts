@@ -56,6 +56,8 @@ export {
 export type { PreToolLike } from './pre-tool-like.js';
 export { hasSdkKey, parseSdkAllowedMcpServers, parseSdkSettings, SDK_ALLOWED_MCP_SERVERS_MESSAGE, SDK_SETTING_SOURCES_MESSAGE, SdkSettingsError, SETTING_SOURCES } from './sdk-settings.js';
 export type { SettingSource } from './sdk-settings.js';
+export { claudeFilesDenyRules, operatorClaudeFiles, pathNames, realPath } from './claude-files.js';
+export { ownFolderRefusal } from './claude-files-block.js';
 export { buildProtectedRoots, SELF_PROTECTION_REASON, selfProtectionHook, SelfProtectionViolation } from './self-protection.js';
 export { ownCodeWarnings } from './own-code.js';
 export { CODE_EXECUTION_DENY_REASON, CodeExecutionDenied, MONITOR_DENY_REASON } from './code-execution-deny.js';
@@ -136,6 +138,7 @@ export { agentNameRefusal, UNSCANNED_AGENT_DENY_REASON, UnscannedAgentDenied } f
 export { checkInit, INIT_CHECK_LIST_MAX, INIT_CHECK_NAME_MAX, INIT_CHECK_NOT_RUN, initCheckWarning, isRuledTool } from './init-check.js';
 export type { InitCheck, InitCheckState } from './init-check.js';
 export { builtInDenyHooks } from './built-in-denies.js';
+export type { ClaudeFiles, ClaudeFilesInput } from './claude-files.js';
 export type { ProtectedRoot, ProtectedRoots, ProtectedRootsInput } from './self-protection.js';
 export { BUDGET_MAX_USD_MESSAGE, BudgetSettingsError, hasBudgetKey, parseBudgetSettings } from './budget-settings.js';
 export type {
