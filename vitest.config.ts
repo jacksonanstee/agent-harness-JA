@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
@@ -9,6 +9,8 @@ export default defineConfig({
     // threads. Forks changes isolation: process.chdir now works in a test but
     // leaks cwd to the rest of its file.
     pool: 'forks',
+    // tasks/ is git-ignored local scratch and can hold old copies of test files.
+    exclude: [...configDefaults.exclude, 'tasks/**'],
     // Spec D8a, pin 30: the keyless guard runs in every worker.
     // #264: every worker gets a temporary HOME, and no test may change the settings-change marker under the real one.
     // 21/12/2026: no test may signal a process its worker did not start (a mutation run killed the user's apps).
