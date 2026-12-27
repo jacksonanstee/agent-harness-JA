@@ -35,7 +35,7 @@ const RESULT: SdkMessage = {
   usage: { input_tokens: 10, output_tokens: 5 },
 };
 
-type Call = { tool: string; input: unknown };
+type Call = { tool: string; input: unknown; cwd?: string };
 
 /** A fake query that awaits every PreToolUse callback per call, keeps the output by tool, then replays INIT/RESULT. */
 function preToolDriver(calls: Call[]): { query: QueryFn; outputs: Map<string, unknown> } {
@@ -46,7 +46,7 @@ function preToolDriver(calls: Call[]): { query: QueryFn; outputs: Map<string, un
         for (const matcher of args.options?.hooks?.PreToolUse ?? []) {
           for (const callback of matcher.hooks as SdkHookCallback<SdkPreToolUseInput>[]) {
             const out = await callback(
-              { hook_event_name: 'PreToolUse', tool_name: call.tool, tool_input: call.input, tool_use_id: 'toolu_1' },
+              { hook_event_name: 'PreToolUse', tool_name: call.tool, tool_input: call.input, tool_use_id: 'toolu_1', ...(call.cwd === undefined ? {} : { cwd: call.cwd }) },
               'toolu_1',
               { signal: new AbortController().signal },
             );
@@ -92,6 +92,16 @@ async function drive(
   const result = await createSession(makeDeps(query, hooks), { skillsDir: null }).run('p');
   return { outputs, records, result };
 }
+
+describe('what a pre-tool handler is handed', () => {
+  it('the folder the CLI makes the call from, and nothing in its place when the CLI does not say', async () => {
+    const seen: unknown[] = [];
+    await drive([{ ...GIT, cwd: '/somewhere' }, GIT], null, (hooks) => hooks.register('pre-tool', (payload) => void seen.push(payload)));
+    const call = { event: 'pre-tool', tool: 'Bash', args: GIT.input };
+    expect(seen).toEqual([expect.objectContaining({ ...call, cwd: '/somewhere' }), expect.objectContaining(call)]);
+    expect(Object.keys(seen[1] as object)).not.toContain('cwd');
+  });
+});
 
 describe('the grant canary (#140, ADR-0040 D3; spec 6a.3)', () => {
   it('(a) no settings: the PreToolUse callback returns {} (the CLI floor decides)', async () => {

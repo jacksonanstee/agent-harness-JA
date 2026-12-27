@@ -67,6 +67,7 @@ const allowed = (tool: string, args: Record<string, unknown>) => expect(call(too
 describe('the reason the model reads', () => {
   it('says the CLI files are refused by name, and never echoes a path', () => {
     expect(SELF_PROTECTION_REASON).toContain('refused by name');
+    expect(SELF_PROTECTION_REASON).toContain('git commit -F');
     expect(SELF_PROTECTION_REASON).toMatch(/^self-protection: /u);
     expect(SELF_PROTECTION_REASON).not.toContain('/');
   });
@@ -338,14 +339,14 @@ describe('the auto-memory directory (#254/#255 security review)', () => {
     await denied('Bash', { command });
   });
 
-  it('protects only that directory: the rest of the config directory, and a project folder of the same name, stay writable', async () => {
-    await allowed('Write', { file_path: join(home, '.claude', 'notes.md') });
-    await allowed('Write', { file_path: join(configDir, 'notes.md') });
+  it('protects the rest of the config directory too, reads included (ADR-0051); a project folder of the same name stays writable', async () => {
+    await denied('Write', { file_path: join(home, '.claude', 'notes.md') });
+    await denied('Write', { file_path: join(configDir, 'notes.md') });
+    await denied('Read', { file_path: underHome });
     await allowed('Write', { file_path: join(project, 'projects', 'readme.md') });
     await allowed('Write', { file_path: join(project, 'memory', 'MEMORY.md') });
     await allowed('Bash', { command: 'ls projects' });
     await allowed('Bash', { command: 'cat memory/notes.md' });
-    await allowed('Read', { file_path: underHome });
   });
 
   // Review round 3: the builder takes the config directory as an explicit input and reads no environment.
@@ -533,6 +534,8 @@ describe('Bash: any path-shaped mention of a protected path (D4)', () => {
     'cp x ${HOME/x/y}/.harness/settings.json',
     'cp x ${HOME:-${HOME}}/.harness/settings.json',
     'cp x ~+/.harness/settings.json',
+    'cp x "$PWD/.harness/settings.json"',
+    'cp x "$(pwd)/.harness/settings.json"',
     "cp x ~/$'.harness'/settings.json",
     // A short option glued to its value (parity re-check N2).
     'sort -o.harness/settings.json x',

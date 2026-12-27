@@ -1,9 +1,9 @@
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { EvalUsageError, toCanonicalJson, UNKNOWN_HARNESS_VERSION } from '../eval/index.js';
 import type { HookEventRecord, HookRuntime } from '../hooks/index.js';
-import { GuardedReadError, refuseSymlink } from '../internal/guarded-read.js';
+import { GuardedReadError, refuseLinkedStore, refuseSymlink } from '../internal/guarded-read.js';
 import { boundEcho, loadJsonSettings } from '../internal/settings.js';
 import { isBudgetUsd } from '../internal/limits.js';
 import { stripBidi, stripInvisibles, TERMINAL_UNSAFE } from '../internal/sanitize.js';
@@ -55,6 +55,18 @@ export const EVAL_OUT_DIR = join('.harness', 'eval');
  */
 export const WARNING_PREFIX = 'warning: ';
 
+/** Says why, and returns true, when the database lies behind a link in the project. Opening it refuses that too, but as a crash. */
+export function storeRefused(dbPath: string): boolean {
+  try {
+    refuseLinkedStore(dbPath);
+    return false;
+  } catch (error: unknown) {
+    if (!(error instanceof GuardedReadError)) throw error;
+    process.stderr.write(`refusing to run: ${sanitizeDiagnostic(error.message)}\n`);
+    return true;
+  }
+}
+
 // The `--type` values are DERIVED from TELEMETRY_EVENT_TYPES, not hand-copied:
 // a fifth event type appears in the usage text without anyone remembering to
 // come here. Before this, `--type <t>` was discoverable only by guessing wrong
@@ -81,8 +93,8 @@ export const JUDGE_MODEL_IDS: readonly string[] = Object.freeze([
 ]);
 
 export const USAGE =
-  `Usage: agent-harness-ja run "<prompt>" [--skills-dir <dir>] [--db <path>] [--max-turns <n>] [--shape <${TASK_SHAPES.join('|')}>] [--sensitivity <${TASK_SENSITIVITIES.join('|')}>] [--expected-tokens <n>] [--expected-output-tokens <n>] [--max-budget-usd <usd>] [--os-sandbox]\n` +
-  '       agent-harness-ja eval [taskDir] [--challenge] [--max-tasks <n>] [--os-sandbox]\n' +
+  `Usage: agent-harness-ja run "<prompt>" [--skills-dir <dir>] [--db <path>] [--max-turns <n>] [--shape <${TASK_SHAPES.join('|')}>] [--sensitivity <${TASK_SENSITIVITIES.join('|')}>] [--expected-tokens <n>] [--expected-output-tokens <n>] [--max-budget-usd <usd>] [--os-sandbox] [--no-claude-files-block]\n` +
+  '       agent-harness-ja eval [taskDir] [--challenge] [--max-tasks <n>] [--os-sandbox] [--no-claude-files-block]\n' +
   '       agent-harness-ja eval review-catch [--dry-run | --keyed --max-total-usd <usd>] [--items <n>] [--samples <n>]\n' +
   `       agent-harness-ja redteam [--out <dir>] [--update-baseline] [--baseline <path>] [--judge] [--judge-model <${JUDGE_MODEL_IDS.join('|')}>] [--holdout <path>] [--samples <n>]\n` +
   `       agent-harness-ja telemetry export [--db <path>] [--out <file>] [--session <id>] [--type <${TELEMETRY_EVENT_TYPES.join('|')}>] [--scrub-prefix <abs-path>]...\n` +
@@ -91,6 +103,12 @@ export const USAGE =
   '       agent-harness-ja permissions list\n' +
   '       agent-harness-ja skills lint <dir>\n' +
   '       agent-harness-ja --version';
+
+/** What `--help` prints. The notes are left out of USAGE, which every usage error repeats. */
+export const HELP =
+  `${USAGE}\n\n` +
+  "  --os-sandbox             macOS: Bash calls run in the CLI's own sandbox. It replaces the block around the whole CLI, so MCP servers and the CLI's own programs are not held by it\n" +
+  '  --no-claude-files-block  macOS: start the CLI without that block, which closes your Claude files to every program the agent starts';
 
 /**
  * The integer-flag parse the `run` and `eval` flags share (issue #128):
@@ -215,6 +233,11 @@ export function writeScorecard<T extends { rows: ReadonlyArray<{ id: string }> }
 ): { ok: true; path: string } | { ok: false; message: string } {
   const base = scorecardFilename(nowMs, prefix);
   try {
+    // ADR-0051: the project's .harness too, and before the mkdir. The agent of an eval task can swap it for a link to
+    // a closed place after the pre-flight; the mkdir and the card would then land behind it. Any other parent is the
+    // user's own choice of `--out`, and may be a link (`/tmp` on macOS).
+    const parent = dirname(outDir);
+    if (basename(parent) === '.harness') refuseSymlinkedDir(parent);
     mkdirSync(outDir, { recursive: true });
     // Re-checks only the leaf path (outDir); it narrows the TOCTOU window
     // opened by mkdir but does not close it — an in-process oracle can write

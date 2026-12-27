@@ -49,7 +49,7 @@ export interface AgentGate {
   readonly admitted: ReadonlySet<string>;
   /** The deny reason for an Agent call's arguments, or null when the call names no agent or an admitted one. */
   refusalFor(args: unknown): string | null;
-  /** Checks the SDK's init message against the rulings and the admitted names. */
+  /** Checks the SDK's init message against the rulings, the admitted names and the run's setting sources. */
   checkInit(message: unknown): InitCheck;
 }
 
@@ -61,6 +61,6 @@ export function createAgentGate(settingSources: readonly SettingSource[], scan: 
   return {
     admitted,
     refusalFor: (args) => agentNameRefusal(args, admitted)?.message ?? null,
-    checkInit: (message) => checkInit(message, admitted),
+    checkInit: (message) => checkInit(message, admitted, settingSources),
   };
 }

@@ -31,7 +31,7 @@
  */
 
 import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 
 export type GuardedReadRefusal =
   | 'symlink'
@@ -214,5 +214,19 @@ export function readFileGuarded(path: string, maxBytes: number): string {
     throw new GuardedReadError('unreadable', path, `cannot read ${path} (${code ?? 'read error'})`, code);
   } finally {
     closeSync(fd);
+  }
+}
+
+/**
+ * ADR-0051: a script of an earlier run can leave a link where the project's store belongs. This process is outside the
+ * block round the CLI, so it would open, and change, what the link points to. A link outside the project is the user's.
+ * The `*` is made up: with a name below it, the store itself is one of the ancestors, under the same rule by location.
+ */
+export function refuseLinkedStore(path: string): void {
+  try {
+    refuseAncestorSymlinks(join(path, '*'), process.cwd());
+  } catch (error: unknown) {
+    if (!(error instanceof GuardedReadError) || error.refusal !== 'ancestor-symlink') throw error;
+    throw new GuardedReadError('ancestor-symlink', path, `the database ${path} lies behind a link in the project; give its real path (--db)`);
   }
 }

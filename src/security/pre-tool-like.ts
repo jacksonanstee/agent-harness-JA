@@ -7,4 +7,6 @@
 export interface PreToolLike {
   readonly tool: string;
   readonly args: unknown;
+  /** The folder the CLI makes the call from, when it says: a `cd` in one Bash command lasts to the next. */
+  readonly cwd?: unknown;
 }

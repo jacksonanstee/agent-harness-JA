@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 
 // Issue #271, ADR-0048: what the CLI commands, the session and the settings scan share about `--os-sandbox`.
 
-const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
+export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 // It must deny something: inside another sandbox macOS accepts a profile that allows everything and refuses this one (observed).
 const START_PROFILE = '(version 1)(allow default)(deny network*)';
 const START_TIMEOUT_MS = 10_000;

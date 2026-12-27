@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -1781,6 +1781,27 @@ describe('writeScorecard', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.message).toMatch(/symlink/);
+  });
+
+  it('refuses an out dir whose parent was swapped for a symlink, and makes nothing behind the link (ADR-0051)', () => {
+    // The agent of an eval task can swap the project's .harness for a link to a closed place before the card is written.
+    const dir = mkdtempSync(join(tmpdir(), 'eval-write-'));
+    mkdirSync(join(dir, 'closed'));
+    symlinkSync(join(dir, 'closed'), join(dir, '.harness'));
+    const result = writeScorecard(scorecard, join(dir, '.harness', 'eval'));
+    expect(readdirSync(join(dir, 'closed'))).toEqual([]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.message).toMatch(/symlink/);
+  });
+
+  it('writes to a folder the user named behind a link: on macOS /tmp is one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'eval-write-'));
+    mkdirSync(join(dir, 'real'));
+    symlinkSync(join(dir, 'real'), join(dir, 'tmp'));
+    const result = writeScorecard(scorecard, join(dir, 'tmp', 'out'));
+    expect(result).toMatchObject({ ok: true });
+    expect(readdirSync(join(dir, 'real', 'out'))).toHaveLength(1);
   });
 });
 

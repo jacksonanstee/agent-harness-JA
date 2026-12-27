@@ -9,7 +9,7 @@ import {
 } from '../security/index.js';
 import type { JudgeCall, JudgeCallResult, JudgedScanResult, ScanResult } from '../security/index.js';
 import type { JudgeCallPayload } from '../telemetry/index.js';
-import type { JudgeSessionState, JudgeSummary } from './types.js';
+import type { JudgeSessionState, JudgeSummary, ToollessCli } from './types.js';
 import { JUDGE_ABORT_GRACE_MS, JUDGE_DRAIN_MS, JUDGE_EARLY_STOP_AFTER, JUDGE_HOOK_TIMEOUT_S, JUDGE_MAX_CONCURRENT } from './judged-scan-constants.js';
 import type { InternalSessionJudge } from './judged-scan-constants.js';
 import { foldJudgeSummary } from './judged-scan-fold.js';
@@ -303,6 +303,8 @@ function rowErrorKind(state: JudgeSessionState, result: JudgeCallResult | null):
 
 export interface JudgeRunOptions {
   judge: InternalSessionJudge;
+  /** How every call of this run starts its CLI; undefined leaves that to the call. */
+  cli?: ToollessCli | undefined;
   now: () => number;
   warn: (message: string) => void;
   writeRow: (payload: JudgeCallPayload) => void;
@@ -330,7 +332,7 @@ export interface JudgeRun {
 export function createJudgeRun(opts: JudgeRunOptions): JudgeRun {
   const warned = new Set<LiveWarning>();
   const ctx: JudgeRunContext = {
-    call: opts.judge.call,
+    call: (text, signal) => opts.judge.call(text, signal, opts.cli),
     cap: opts.judge.maxCallsPerRun,
     timeoutMs: opts.judge.__smokeTimeoutMs ?? JUDGE_TIMEOUT_MS,
     now: opts.now,

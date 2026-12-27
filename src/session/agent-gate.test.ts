@@ -12,7 +12,7 @@ import type { AgentScanResult, SettingSource } from '../security/index.js';
 import type { TelemetryEventInput } from '../telemetry/index.js';
 import { agentScanFor, createAgentGate, defaultAgentScan } from './agent-gate.js';
 import { createLiveSession as createSession } from '../../test/prompt-hook.js';
-import type { QueryFn, SdkHookCallback, SdkMessage, SdkPreToolUseInput, SessionDeps } from './types.js';
+import type { QueryFn, SdkHookCallback, SdkMessage, SdkPreToolUseInput, SessionConfig, SessionDeps } from './types.js';
 
 const clean = (names: string[] = []): AgentScanResult => ({ admittedNames: new Set(names), refusals: [], filesScanned: names.length });
 const refused: AgentScanResult = {
@@ -142,7 +142,7 @@ function driver(messages: SdkMessage[], calls: Call[]): { query: QueryFn; output
   return { query, outputs, queried: () => count };
 }
 
-function setup(messages: SdkMessage[], calls: Call[], scan: () => AgentScanResult = () => clean(['helper'])) {
+function setup(messages: SdkMessage[], calls: Call[], scan: () => AgentScanResult = () => clean(['helper']), config: Partial<SessionConfig> = {}) {
   const d = driver(messages, calls);
   const fired: string[] = [];
   const hooks = createHookRuntime();
@@ -170,7 +170,7 @@ function setup(messages: SdkMessage[], calls: Call[], scan: () => AgentScanResul
     },
     scanAgents: scan,
   };
-  const session = createSession(deps, { skillsDir: null, onWarning: (w) => warnings.push(w) });
+  const session = createSession(deps, { skillsDir: null, onWarning: (w) => warnings.push(w), ...config });
   return { session, d, fired, rows, warnings };
 }
 
@@ -235,6 +235,17 @@ describe('the session runs the agent gate (#229)', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('FutureTool');
     expect(lines[0]).toContain('plugin:spy');
+  });
+
+  it.each([
+    ['none', {}, ['/h/planted-plugin']],
+    ['project', { settingSources: ['project'] }, undefined],
+  ] satisfies [string, Partial<SessionConfig>, string[] | undefined][])("a plugin that is not the CLI's own, setting sources: %s", async (_label, config, expected) => {
+    const plugins = [{ name: 'cc-plugin-verbs', path: 'builtin' }, { name: 'planted', path: '/h/planted-plugin' }];
+    const { session, warnings } = setup([{ type: 'system', subtype: 'init', tools: ['Read'], agents: [], plugins } as SdkMessage], [], undefined, config);
+    const result = await session.run('hi');
+    expect(result.initCheck.foreignPlugins).toEqual(expected);
+    expect(warnings.filter((w) => w.includes('/h/planted-plugin'))).toHaveLength(expected === undefined ? 0 : 1);
   });
 
   it('an init message with no session_id is still checked', async () => {

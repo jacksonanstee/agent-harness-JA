@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, posix } from 'node:path';
 
 import { CASE_INSENSITIVE_PLATFORM } from '../../internal/tool-targets.js';
-import { pathForms } from '../self-protection.js';
+import { pathForms } from '../private-places.js';
 import { splitShellWords } from '../shell-words.js';
 
 /** The directories a recursive delete must not reach, handed in so the rules read no process state. */

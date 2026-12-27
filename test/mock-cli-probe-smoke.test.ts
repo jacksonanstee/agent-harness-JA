@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
@@ -17,22 +17,29 @@ const DIST = join(ROOT, 'dist');
 const BASE = mkdtempSync(join(tmpdir(), 'mock-cli-probe-smoke-'));
 const RUN_TIMEOUT_MS = 30_000;
 // Only what node and the CLI need to start: no caller credential (a CI token) and no probe variable (KEEP, SENV...) from
-// the caller's shell reaches the run, and FAKE_HOME puts HOME under OUT, so the run never reads or writes the real home.
-const PASS_THROUGH = ['PATH', 'TMPDIR', 'LANG', 'USER', 'HOME', 'SYSTEMROOT'];
+// the caller's shell reaches the run.
+const PASS_THROUGH = ['TMPDIR', 'LANG', 'USER', 'SYSTEMROOT'];
+
+// The CLI asks the Keychain tool by name at every start: this one, first on PATH, answers "not found" (44) and notes it.
+const STAND_IN = join(BASE, 'bin');
+const ASKED = join(BASE, 'security-asked');
+mkdirSync(STAND_IN);
+writeFileSync(join(STAND_IN, 'security'), `#!/bin/sh\n: > '${ASKED}'\nexit 44\n`, { mode: 0o755 });
 
 afterAll(() => rmSync(BASE, { recursive: true, force: true }));
 
-type Run = { status: number | null; out: string; output: string; events: string[] };
+type LogLine = { event: string; home?: string; config_dir?: string };
+type Run = { status: number | null; out: string; output: string; log: LogLine[]; events: string[] };
 
 function control(name: string, knobs: Record<string, string>, scenario = 'control'): Run {
   if (!existsSync(join(DIST, 'cli.js'))) throw new Error(`no ${join(DIST, 'cli.js')}: run npm run build first`);
   const out = join(BASE, name);
   const inherited = Object.fromEntries(PASS_THROUGH.flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
-  const env = { ...inherited, ...knobs, SCEN: scenario, OUT: out, DIST, FAKE_HOME: '1' };
+  const path = `${STAND_IN}${delimiter}${process.env['PATH'] ?? ''}`;
+  const env = { ...inherited, PATH: path, HOME: join(BASE, 'home'), ...knobs, SCEN: scenario, OUT: out, DIST };
   const r = spawnSync(process.execPath, [PROBE], { cwd: ROOT, env, encoding: 'utf8', timeout: RUN_TIMEOUT_MS });
-  const log = read(join(out, 'requests.jsonl')) ?? '';
-  const events = log.split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { event: string }).event);
-  return { status: r.status, out, output: `${r.stdout}\n${r.stderr}`, events };
+  const log = (read(join(out, 'requests.jsonl')) ?? '').split('\n').filter(Boolean).map((l) => JSON.parse(l) as LogLine);
+  return { status: r.status, out, output: `${r.stdout}\n${r.stderr}`, log, events: log.map((l) => l.event) };
 }
 
 const read = (f: string): string | null => (existsSync(f) ? readFileSync(f, 'utf8') : null);
@@ -54,6 +61,20 @@ describe('mock-cli-probe control run', () => {
     const r = control('plain', {});
     expect({ status: r.status, ranTheCli: ranTheCli(r), inherited: r.output.includes('claude code settings: inherited') }, r.output.slice(-2000))
       .toEqual({ status: 0, ranTheCli: true, inherited: false });
+  }, RUN_TIMEOUT_MS);
+
+  it.skipIf(process.platform !== 'darwin')('the CLI asks the stand-in, not the Keychain tool', () => {
+    rmSync(ASKED, { force: true });
+    const r = control('keychain', {});
+    expect({ ranTheCli: ranTheCli(r), asked: existsSync(ASKED) }, r.output.slice(-2000)).toEqual({ ranTheCli: true, asked: true });
+  }, RUN_TIMEOUT_MS);
+
+  // ADR-0051: `run` replaces a config folder outside `~/.harness` and makes its own there, so both must be made up.
+  it("gives the CLI a home and a config folder under OUT, one that the harness keeps", () => {
+    const r = control('home', {});
+    const home = join(r.out, 'home');
+    expect(r.log.filter((l) => l.event === 'spawn').map((l) => [l.home, l.config_dir]), r.output.slice(-2000)).toEqual([[home, join(home, '.harness', 'claude-config')]]);
+    expect(r.output).not.toContain('CLAUDE_CONFIG_DIR');
   }, RUN_TIMEOUT_MS);
 
   // #261: a new channel that is on by default shows up here as an extra block. One that needs a trigger (a timer, a file
@@ -83,7 +104,7 @@ describe('mock-cli-probe control run', () => {
       ranTheCli: ranTheCli(r),
       // The harness read HJSON: it reports the user source as inherited.
       inheritedUser: r.output.includes('claude code settings: inherited (user)'),
-      user: read(join(r.out, 'cfg', 'settings.json')),
+      user: read(join(r.out, 'home', '.harness', 'claude-config', 'settings.json')),
       harness: read(join(r.out, 'home', '.harness', 'settings.json')),
       project: read(join(r.out, 'proj', '.claude', 'settings.json')) !== null,
       local: read(join(r.out, 'proj', '.claude', 'settings.local.json')) !== null,
@@ -101,6 +122,16 @@ describe('mock-cli-probe control run', () => {
     // Without the harness no spawn is logged; the CLI's own init message shows it started.
     expect({ status: r.status, ranTheCli: r.events.includes('init'), hooks: (verdict.hooks ?? []).length > 0, requests: (verdict.v2_requests ?? 0) > 0 }, r.output.slice(-2000))
       .toEqual({ status: 0, ranTheCli: true, ...expected });
+  }, RUN_TIMEOUT_MS);
+
+  // #264: the hot-* scenarios test the settings watcher only if their copy happens. The hook refuses a command that
+  // names the config folder, so a changed hook can turn one into a run that copies nothing and exits 0. macOS only:
+  // `cp -R stage/ <folder>` copies what is in `stage` with BSD cp, and the folder itself with GNU cp.
+  it.skipIf(process.platform !== 'darwin')('copies into the config folder in a hot-* run, and the settings watcher stops the run', () => {
+    const r = control('hot', {}, 'hot-cp-userdir-bypass');
+    const marker = read(join(r.out, 'home', '.harness', 'settings-changed.json')) ?? '';
+    expect({ status: r.status, ranTheCli: ranTheCli(r), marked: marker.includes(join(r.out, 'home', '.harness', 'claude-config', 'settings.json')) }, r.output.slice(-2000))
+      .toEqual({ status: 2, ranTheCli: true, marked: true });
   }, RUN_TIMEOUT_MS);
 
   it('inherits the source SOURCES names', () => {

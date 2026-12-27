@@ -4,10 +4,10 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 
 import { buildChildSettings, buildToollessChildEnv } from '../internal/child-env.js';
 import { isVerdict } from '../security/index.js';
-import type { JudgeCall, JudgeCallResult, Verdict } from '../security/index.js';
+import type { JudgeCallResult, Verdict } from '../security/index.js';
 import { spawnChildProcess } from './child-process.js';
 import { isProviderRefusal } from './sdk-refusal.js';
-import type { QueryFn, SdkHookCallback, SdkMessage, SdkResultMessage } from './types.js';
+import type { QueryFn, SdkHookCallback, SdkMessage, SdkResultMessage, SessionJudge, ToollessCli } from './types.js';
 
 // The S-5 judge BUILDER (issue #96 PR-A, ADR-0036 D2/D3): a blind, isolated,
 // de-fanged single completion with a bare-verdict wire. It takes an injected
@@ -229,8 +229,10 @@ export const JUDGE_MODEL = 'claude-sonnet-5';
  * redteam arm send the same keys; an aborted iteration resolves `call-failed`
  * through the existing catch, unless a refusal signal arrived first: then it
  * is `refused` (code lens, #148; #152), which only tightens.
+ * `cli`, when given, is how that call's CLI is started: its folder and its
+ * spawn function, in place of the inherited ones (ADR-0051).
  */
-export function buildJudge(query: QueryFn, model: string, randomHex: () => string = defaultRandomHex): JudgeCall {
+export function buildJudge(query: QueryFn, model: string, randomHex: () => string = defaultRandomHex): SessionJudge['call'] {
   const denyAll: SdkHookCallback = async () => ({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -238,7 +240,7 @@ export function buildJudge(query: QueryFn, model: string, randomHex: () => strin
       permissionDecisionReason: DENY_REASON,
     },
   });
-  return async (text: string, signal?: AbortSignal): Promise<JudgeCallResult> => {
+  return async (text: string, signal?: AbortSignal, cli?: ToollessCli): Promise<JudgeCallResult> => {
     const prompt = buildJudgePrompt(text, randomHex());
     // The incoming signal is the scanner's short-lived per-call signal; the
     // one listener is `once` and removed on every path (Gm1#2).
@@ -265,11 +267,12 @@ export function buildJudge(query: QueryFn, model: string, randomHex: () => strin
           verbatimPrompts: true,
           // #254, #255 (ADR-0040 D-8 as amended 13/11/2026): scheduled tasks and attachments off in the child.
           // #251: the judge runs no tool, so it inherits an allowlist and not the operator's environment.
-          env: buildToollessChildEnv(process.env),
+          env: buildToollessChildEnv(process.env, cli?.dir),
+          ...(cli === undefined ? {} : { cwd: cli.dir }),
           settings: buildChildSettings(),
           settingsDelivery: 'initialize',
           // #251: every CLI child is started by the harness's own spawn function.
-          spawnClaudeCodeProcess: spawnChildProcess,
+          spawnClaudeCodeProcess: cli?.spawn ?? spawnChildProcess,
           hooks: { PreToolUse: [{ hooks: [denyAll], onFailure: 'block' }] },
           abortController,
         },

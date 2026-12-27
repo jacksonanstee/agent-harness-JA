@@ -16,10 +16,10 @@ import { OS_SANDBOX_START_LINE, osSandboxRefusal, osSandboxRefusedKeys } from '.
 import { createMemoryStore } from '../memory/index.js';
 import type { MemoryStore } from '../memory/index.js';
 import { route } from '../router/index.js';
-import { agentScanFor, assertNoPendingSettingsChange, ChildNotOwned, createSession, HookCanaryMissed, SettingsChangeDetected, settingsEnvScanFor, settingsWatchFor } from '../session/index.js';
+import { agentScanFor, assertNoPendingSettingsChange, ChildNotOwned, ClaudeFilesBlockRefused, createSession, HookCanaryMissed, SettingsChangeDetected, settingsEnvScanFor, SettingsNotInEffect, settingsWatchFor } from '../session/index.js';
 // #251: off the session barrel on purpose (it is not package API); the adversary is a CLI child like the judge.
 import { spawnChildProcess } from '../session/child-process.js';
-import type { SpawnChildFn } from '../session/index.js';
+import type { SpawnChildFn, ToollessCli } from '../session/index.js';
 import type { QueryFn, SdkHookCallback, SdkMessage, SdkResultMessage, Session } from '../session/index.js';
 import {
   AgentDefinitionRefused,
@@ -31,6 +31,8 @@ import {
 import { load as loadSkills } from '../skills/index.js';
 import { createTelemetryStore, openTelemetryDatabase } from '../telemetry/index.js';
 import type { TelemetryStore } from '../telemetry/index.js';
+import { withClaudeFiles } from './claude-files-start.js';
+import type { ClaudeFilesStart } from './claude-files-start.js';
 import {
   apiKeyMissingMessage,
   composeSecurity,
@@ -58,6 +60,8 @@ export interface EvalArgs {
   maxTasks: number;
   /** `--os-sandbox` (#271); key absent when not given. */
   osSandbox?: true;
+  /** `--no-claude-files-block` (ADR-0051); key absent when not given. */
+  noClaudeFilesBlock?: true;
 }
 
 /**
@@ -70,13 +74,14 @@ type EvalParseResult =
   | { ok: false; error: string };
 
 export function parseEvalArgs(argv: string[]): EvalParseResult {
-  // Hand-written if-ladder on purpose, not a parser library: 3 flags
-  // (--challenge and --os-sandbox booleans, --max-tasks value) plus one positional. Revisit at 10
+  // Hand-written if-ladder on purpose, not a parser library: 4 flags
+  // (three booleans, and --max-tasks with a value) plus one positional. Revisit at 10
   // flags in one parser. --max-tasks uses the shared parseSafeInt (#128).
   let taskDir = './eval/golden';
   let positionalSeen = false;
   let challenge = false;
   let osSandbox = false;
+  let noClaudeFilesBlock = false;
   // The default is the runner's own constant, imported rather than hand-copied,
   // so the flagless limit cannot drift from what run() enforces (issue #95).
   let maxTasks: number = DEFAULT_MAX_TASKS;
@@ -91,6 +96,10 @@ export function parseEvalArgs(argv: string[]): EvalParseResult {
     }
     if (arg === '--os-sandbox') {
       osSandbox = true;
+      continue;
+    }
+    if (arg === '--no-claude-files-block') {
+      noClaudeFilesBlock = true;
       continue;
     }
     if (arg === '--max-tasks') {
@@ -116,7 +125,7 @@ export function parseEvalArgs(argv: string[]): EvalParseResult {
     taskDir = arg;
     positionalSeen = true;
   }
-  return { ok: true, value: { command: 'eval', taskDir, challenge, maxTasks, ...(osSandbox ? { osSandbox } : {}) } };
+  return { ok: true, value: { command: 'eval', taskDir, challenge, maxTasks, ...(osSandbox ? { osSandbox } : {}), ...(noClaudeFilesBlock ? { noClaudeFilesBlock } : {}) } };
 }
 
 // E-4: the adversary is a de-fanged single completion — maxTurns 1 bounds the
@@ -126,8 +135,9 @@ export function parseEvalArgs(argv: string[]): EvalParseResult {
 // #140 D-4: always isolated (never the operator's settingSources), the judge's five keys.
 // #254, #255: those keys do not stop the CLI running a scheduled job or expanding an `@path` in
 // the prompt, so the child gets the forced environment on both layers too, read at call time.
+// ADR-0051: `cli`, when given, is how its CLI is started beside the task sessions': its own folder and spawn function.
 export const buildAdversary =
-  (query: QueryFn, model: string): AdversaryFn =>
+  (query: QueryFn, model: string, cli?: ToollessCli): AdversaryFn =>
   async (prompt: string, signal?: AbortSignal): Promise<AdversaryResult> => {
     const denyAll: SdkHookCallback = async () => ({
       hookSpecificOutput: {
@@ -156,11 +166,12 @@ export const buildAdversary =
           persistSession: false,
           verbatimPrompts: true,
           // #251: the adversary runs no tool, so it inherits an allowlist and not the operator's environment.
-          env: buildToollessChildEnv(process.env),
+          env: buildToollessChildEnv(process.env, cli?.dir),
+          ...(cli === undefined ? {} : { cwd: cli.dir }),
           settings: buildChildSettings(),
           settingsDelivery: 'initialize',
           // #251: every CLI child is started by the harness's own spawn function.
-          spawnClaudeCodeProcess: spawnChildProcess,
+          spawnClaudeCodeProcess: cli?.spawn ?? spawnChildProcess,
           hooks: { PreToolUse: [{ hooks: [denyAll], onFailure: 'block' }] },
           abortController,
         },
@@ -194,6 +205,8 @@ export interface EvalSessionFactoryDeps {
   spawnChild?: SpawnChildFn;
   /** `--os-sandbox` (#271): every task session's Bash calls run in the CLI's sandbox. */
   osSandbox?: boolean;
+  /** What the command decided about the user's Claude files (ADR-0051): the same for every task session. */
+  claudeFiles: ClaudeFilesStart;
 }
 
 /**
@@ -223,14 +236,20 @@ export function makeEvalSessionFactory(deps: EvalSessionFactoryDeps): (config: T
     // #188: eval's DB is in memory; the project .harness (the operator's real
     // telemetry DB, scorecards) is protected as a directory anyway.
     // `./skills` as well as the task's own: a later `run` in this directory loads it by default.
-    const protectedRoots = buildProtectedRoots({ ...deps.selfProtection, skillsDir: ['./skills', ...(config.skillsDir === null ? [] : [config.skillsDir])], dbPath: null });
+    const protectedRoots = buildProtectedRoots({
+      ...deps.selfProtection,
+      privateDirs: deps.claudeFiles.files.folders,
+      skillsDir: ['./skills', ...(config.skillsDir === null ? [] : [config.skillsDir])],
+      dbPath: null,
+    });
     registerSecurityHooks(hooks, security, protectedRoots);
     return create(
       {
         query,
         hooks,
         memory,
-        loadSkills,
+        // ADR-0051: read before the first session; a program an earlier task left running could have swapped the folder since.
+        loadSkills: (dir) => config.skills ?? loadSkills(dir),
         route,
         telemetry,
         scanInjection: (text) => scan(text),
@@ -245,6 +264,8 @@ export function makeEvalSessionFactory(deps: EvalSessionFactoryDeps): (config: T
       {
         skillsDir: config.skillsDir,
         settingSources: security.sdk.settingSources,
+        claudeFiles: deps.claudeFiles.files,
+        claudeFilesBlock: deps.claudeFiles.block,
         ...(deps.osSandbox === true ? { osSandbox: { denyWrite: protectedRoots.roots.flatMap((r) => r.forms) } } : {}),
         maxTurns: config.maxTurns,
         // #187: the user file's cap, like run; none leaves the session default.
@@ -261,9 +282,7 @@ export function makeEvalSessionFactory(deps: EvalSessionFactoryDeps): (config: T
 }
 
 export async function runEval(args: EvalArgs, seams: CliSeams = {}): Promise<number> {
-  const evalOutDir = seams.evalOutDir ?? EVAL_OUT_DIR;
-  const osSandbox = args.osSandbox === true;
-  const sandboxRefusal = osSandbox ? osSandboxRefusal(process.platform) : null;
+  const sandboxRefusal = args.osSandbox === true ? osSandboxRefusal(process.platform) : null;
   if (sandboxRefusal !== null) {
     process.stderr.write(`refusing to run: ${sandboxRefusal}\n`);
     return 2;
@@ -289,6 +308,15 @@ export async function runEval(args: EvalArgs, seams: CliSeams = {}): Promise<num
   for (const warning of security.warnings) {
     process.stderr.write(`${WARNING_PREFIX}${sanitizeDiagnostic(warning)}\n`);
   }
+
+  const about = { settingSources: security.sdk.settingSources, home: seams.userDir ?? homedir(), secondCli: args.challenge };
+  return withClaudeFiles(args, about, (claudeFiles) => startEval(args, seams, security, claudeFiles));
+}
+
+/** The rest of `eval`, with the child's config folder set. */
+async function startEval(args: EvalArgs, seams: CliSeams, security: SecurityComposition, claudeFiles: ClaudeFilesStart): Promise<number> {
+  const evalOutDir = seams.evalOutDir ?? EVAL_OUT_DIR;
+  const osSandbox = args.osSandbox === true;
 
   // Pre-flight, before any spend: the write path must be trustworthy. A
   // symlink is an EvalUsageError; a directory that cannot be stat'ed at all
@@ -342,7 +370,7 @@ export async function runEval(args: EvalArgs, seams: CliSeams = {}): Promise<num
   if (args.challenge) {
     const adversaryChoice = route({ shape: 'review', sensitivity: 'low', expected_tokens: 8_000 });
     verifier = createVerifier({
-      adversary: buildAdversary(query, adversaryChoice.model),
+      adversary: buildAdversary(query, adversaryChoice.model, claudeFiles.toollessCli?.(seams.spawnChild ?? spawnChildProcess)),
       adversaryModelId: adversaryChoice.model,
     });
   }
@@ -366,6 +394,7 @@ export async function runEval(args: EvalArgs, seams: CliSeams = {}): Promise<num
       telemetry,
       memory,
       osSandbox,
+      claudeFiles,
       selfProtection: { userDir: seams.userDir ?? homedir(), projectDir: process.cwd(), claudeConfigDir: childConfigDir(process.env) },
       ...(seams.spawnChild === undefined ? {} : { spawnChild: seams.spawnChild }),
     });
@@ -390,8 +419,8 @@ export async function runEval(args: EvalArgs, seams: CliSeams = {}): Promise<num
       }
       // #264 (owner ruling 5): a settings file changed during a task. The pack stops there, with no scorecard:
       // the file is still on disk, and the next task's child would load it at start-up. #261: a missed hook canary and
-      // a child the harness does not hold stop it too.
-      if (error instanceof SettingsChangeDetected || error instanceof HookCanaryMissed || error instanceof ChildNotOwned) {
+      // a child the harness does not hold stop it too, and so do settings the CLI left out and a block that no longer holds (ADR-0051).
+      if (error instanceof SettingsChangeDetected || error instanceof HookCanaryMissed || error instanceof ChildNotOwned || error instanceof SettingsNotInEffect || error instanceof ClaudeFilesBlockRefused) {
         process.stderr.write(`eval stopped: ${sanitizeDiagnostic(error.message)}\n`);
         return 2;
       }

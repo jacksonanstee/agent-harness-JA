@@ -8,6 +8,8 @@ export interface PreToolPayload {
   args: unknown;
   /** Owned by security/secrets-scanner; typed `unknown` to avoid a hooks→security import. */
   redactions: unknown;
+  /** The folder the CLI makes the call from, when it says. */
+  cwd?: string;
 }
 
 export interface PostToolPayload {

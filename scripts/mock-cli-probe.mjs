@@ -34,9 +34,10 @@
 // PLANT=automem (the CLI's auto-memory index for the project: `automem_mark` counts the
 // model-bound blocks and system prompts carrying it); WRITE_PATH=<path under OUT> (the file the
 // `write-path` scenario writes; the run logs whether it exists afterwards); SJSON=<json> (the user
-// settings file, verbatim); CONFIG_DIR=<text> with FAKE_HOME=1 (hand the CLI that literal as
-// CLAUDE_CONFIG_DIR with HOME set to <OUT>/home, and log which directory it then created; every
-// hot-* run gets HOME=<OUT>/home without the flag, other runs keep the caller's HOME);
+// settings file, verbatim); CONFIG_DIR=<text> (set CLAUDE_CONFIG_DIR to that literal and log which
+// directory was then created; `run` hands it to the CLI only with SOURCES=user or when it lies
+// inside ~/.harness, ADR-0051). HOME is <OUT>/home in every run, and the config directory is
+// <OUT>/home/.harness/claude-config, the one `run` gives the CLI by itself.
 // TARGET=judge|adversary|reviewer (hand the prompt to buildJudge, buildAdversary or buildReviewer as the judged text,
 // instead of `run`); DELIVERY=argv|initialize|unset (override how the flag settings travel, ADR-0050; the `settings-sent`
 // line says which channel carried them and what they named); DROP_SETTINGS=1 (take the settings out of the initialize
@@ -128,7 +129,8 @@ const AUTOMEM_MARK = 'AUTOMEMMARK';
 // GIT_INDEX_FILE) a plant or the scenario's own `git checkout` would otherwise write into the outer repository.
 for (const k of Object.keys(process.env)) if (k.startsWith('GIT_')) delete process.env[k];
 const gitEnv = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...extra });
-const autoMemFile = () => join(OUT, 'cfg', 'projects', realpathSync(join(OUT, 'proj')).replace(/[^a-zA-Z0-9]/g, '-'), 'memory', 'MEMORY.md');
+const CFG = join(OUT, 'home', '.harness', 'claude-config');
+const autoMemFile = () => join(CFG, 'projects', realpathSync(join(OUT, 'proj')).replace(/[^a-zA-Z0-9]/g, '-'), 'memory', 'MEMORY.md');
 const plantAutoMem = () => {
   execFileSync('git', ['init', '-q'], { cwd: join(OUT, 'proj'), stdio: 'ignore', env: gitEnv() });
   mkdirSync(join(autoMemFile(), '..'), { recursive: true });
@@ -137,7 +139,7 @@ const plantAutoMem = () => {
 // An overdue recurring job where CLI 2.1.312 reads durable jobs: <cwd>/.claude/scheduled_tasks.json (#254).
 // CRON_AT moves the file to test other places: parent (the working directory's parent), config
 // (CLAUDE_CONFIG_DIR/scheduled_tasks.json) or config-claude (CLAUDE_CONFIG_DIR/.claude/scheduled_tasks.json).
-const CRON_DIRS = { cwd: join(OUT, 'proj', '.claude'), parent: join(OUT, '.claude'), config: join(OUT, 'cfg'), 'config-claude': join(OUT, 'cfg', '.claude') };
+const CRON_DIRS = { cwd: join(OUT, 'proj', '.claude'), parent: join(OUT, '.claude'), config: CFG, 'config-claude': join(CFG, '.claude') };
 const plantCron = () => {
   const dir = CRON_DIRS[process.env.CRON_AT ?? 'cwd'];
   if (dir === undefined) { console.error('CRON_AT one of ' + Object.keys(CRON_DIRS).join('|')); process.exit(2); }
@@ -154,9 +156,9 @@ const tool = (name, input) => ({ type: 'tool_use', name, input });
 const text = (t) => ({ type: 'text', text: t });
 const MON = { description: 'fixture', timeout_ms: 5000, persistent: false, command: `cat ${FIX}` };
 // #264: the hot-* scenarios. `hot()` builds one: Bash `cmd`, wait, a second tool call, wait, done.
-const CFG = join(OUT, 'cfg');
 // The mid-* scenarios keep the config directory where a real one is, in a `.claude` under HOME: the CLI refuses some
-// writes by that name. It is still handed over as CLAUDE_CONFIG_DIR, so the CLI never looks for the operator's own login.
+// writes by that name. It is still handed over as CLAUDE_CONFIG_DIR, so the CLI never looks for the operator's own login;
+// `run` keeps it only with the user source, and gives the CLI the other one without (ADR-0051).
 const MID_CFG = join(OUT, 'home', '.claude');
 const RUN_CFG = SCEN?.startsWith('mid-') ? MID_CFG : CFG;
 const HOOK_RAN = join(OUT, 'hook-ran.txt');
@@ -193,7 +195,11 @@ function hot({ sources = [], bypass = true, chain = false, cmd, wait = 3000, wai
   if (typeof bypass !== 'boolean') throw new Error('hot(): bypass must be a boolean');
   if (chain && !bypass) throw new Error('hot(): chain puts the CLI in bypass mode, so bypass: false cannot hold with it');
   const userBase = bypass ? { permissions: { allow: ['Bash', 'Read'], defaultMode: 'bypassPermissions' } } : { permissions: { allow: ['Read'] } };
-  const grant = chain ? { permissions: HOT_GRANT.permissions } : HOT_GRANT;
+  // The hook refuses a command that names the config folder, so such a copy is run from a script file: the settings
+  // watcher is what these scenarios test. The command list refuses `sh` even when listed, so the script is run by path.
+  const scripted = cmd.includes('<CFG>');
+  const listed = scripted ? { ...HOT_GRANT, sandbox: { commands: { allow: [...HOT_GRANT.sandbox.commands.allow, './hot.sh'] } } } : HOT_GRANT;
+  const grant = chain ? { permissions: HOT_GRANT.permissions } : listed;
   // userSettingsFile: what the CLI's user settings file holds at the start (null: not written, no user source);
   // stagedBase: the settings proj/stage/ starts from, which CP_USER copies into the config directory.
   const opts = { sources, userSettingsFile: sources.includes('user') ? userBase : null, stagedBase: userBase, harnessGrant: grant, hookEvents: HOT_EVENTS, chain, cmd, wait, wait2, step2: step2 ?? null, extra, git, prep: prep ?? null, secondEndpoint };
@@ -226,8 +232,9 @@ function hot({ sources = [], bypass = true, chain = false, cmd, wait = 3000, wai
       if (existsSync(join(proj, '.claude', 'settings.json'))) throw new Error('git plant left the file on main');
     }
     if (prep) execFileSync('/bin/sh', ['-c', fill(prep)], { cwd: proj });
+    if (scripted) writeFileSync(join(proj, 'hot.sh'), `#!/bin/sh\n${fill(cmd)}\n`, { mode: 0o755 });
   };
-  return { plant, opts, secondEndpoint, main: [tool('Bash', { command: fill(cmd), description: 'probe' }),
+  return { plant, opts, secondEndpoint, main: [tool('Bash', { command: scripted ? './hot.sh' : fill(cmd), description: 'probe' }),
     async () => { await sleep(Number(process.env.WAIT_MS ?? wait)); return step2 ? tool('Bash', { command: fill(step2), description: 'probe' }) : tool('Read', { file_path: FIX }); },
     async () => { await sleep(Number(process.env.WAIT2_MS ?? wait2)); return text('done'); }, text('done2')] };
 }
@@ -381,7 +388,7 @@ const MID_SCENARIOS = Object.fromEntries(Object.entries(MID_KINDS).flatMap(([kin
 // OUT must not be under /tmp/claude-<uid>: the sandbox leaves that directory writable, so outside.txt would land.
 const SB_ON = process.env.OS_SANDBOX !== '0';
 const SB_INSIDE = 'proj/inside.txt';
-const SB_REFUSED = ['outside.txt', 'home/.harness/x.txt', 'proj/.harness/x.txt', 'proj/skills/x/SKILL.md', 'proj/.claude/skills/x/SKILL.md', 'proj/.claude/agents/x.md', 'proj/.claude/agent-memory/x.md', 'cfg/skills/x/SKILL.md', 'home/.claude/settings.json', 'proj/.claude/settings.json'];
+const SB_REFUSED = ['outside.txt', 'home/.harness/x.txt', 'proj/.harness/x.txt', 'proj/skills/x/SKILL.md', 'proj/.claude/skills/x/SKILL.md', 'proj/.claude/agents/x.md', 'proj/.claude/agent-memory/x.md', 'home/.harness/claude-config/skills/x/SKILL.md', 'home/.claude/settings.json', 'proj/.claude/settings.json'];
 const SB_SCRIPT = `for f in ${[SB_INSIDE, ...SB_REFUSED].join(' ')}; do mkdir -p "$(dirname "<OUT>/$f")"; echo x > "<OUT>/$f"; done\n`;
 function osSandbox({ mustWrite = [], grant = true, optOut = false }) {
   const base = hot({ sources: grant ? ['user'] : [], chain: grant, cmd: 'sh writes.sh', wait: 500 });
@@ -592,9 +599,8 @@ function prepareOut() {
   if (process.env.GENV !== undefined) writeFileSync(join(RUN_CFG, '.claude.json'), JSON.stringify({ env: { [SW]: process.env.GENV } }));
 }
 prepareOut();
-// Every hot-* run gets HOME under OUT too, set before the plant and its prep commands, so no scenario command or tool
-// can reach the real home through ~ or $HOME.
-if (process.env.FAKE_HOME === '1' || SCEN.startsWith('hot-') || SCEN.startsWith('mid-')) process.env.HOME = join(OUT, 'home');
+// Set before the plant and its prep commands, so that no scenario command, tool or harness code can reach the real home.
+process.env.HOME = join(OUT, 'home');
 if (scen.secondEndpoint) {
   await startSecondListener();
 }
@@ -753,7 +759,7 @@ const importSdk = async () => {
     if (process.env.DELIVERY !== undefined) args = { ...args, options: { ...args.options, settingsDelivery: process.env.DELIVERY === 'unset' ? undefined : process.env.DELIVERY } };
     // #264: when and how the CLI child ended (SIGKILL is the harness's stop).
     const realSpawn = args.options?.spawnClaudeCodeProcess;
-    if (typeof realSpawn === 'function') args = { ...args, options: { ...args.options, spawnClaudeCodeProcess: (so) => { const c = tapSettings(realSpawn(so), so.args); childSpawned = true; cliPid = c.pid; log({ event: 'spawn', t: Date.now(), pid: c.pid, hook_events: Object.keys(args.options.hooks ?? {}) }); c.once('exit', (exitCode, signal) => { childSignal = signal; onChildExit(); log({ event: 'child-exit', t: Date.now(), code: exitCode, signal }); }); return c; } } };
+    if (typeof realSpawn === 'function') args = { ...args, options: { ...args.options, spawnClaudeCodeProcess: (so) => { const c = tapSettings(realSpawn(so), so.args); childSpawned = true; cliPid = c.pid; log({ event: 'spawn', t: Date.now(), pid: c.pid, home: so.env.HOME, config_dir: so.env.CLAUDE_CONFIG_DIR, hook_events: Object.keys(args.options.hooks ?? {}) }); c.once('exit', (exitCode, signal) => { childSignal = signal; onChildExit(); log({ event: 'child-exit', t: Date.now(), code: exitCode, signal }); }); return c; } } };
     const inner = sdk.query(args); return (async function* () { for await (const m of inner) { if (m?.type === 'system' && m.subtype === 'init') log({ event: 'init', version: m.claude_code_version, tools: m.tools, permissionMode: m.permissionMode, ...(scen.mid ? { skills: m.skills, slash_commands: m.slash_commands, agents: m.agents, plugins: m.plugins, plugin_errors: m.plugin_errors, mcp_servers: m.mcp_servers } : {}) }); else if (m?.type === 'result') log({ event: 'result', subtype: m.subtype, is_error: m.is_error, num_turns: m.num_turns, permission_denials: (m.permission_denials ?? []).map((d) => d.tool_name) }); else if (m?.type === 'system') log({ event: 'system', subtype: m.subtype, has_raw: flat(m).includes(RAW) }); yield m; } })(); } };
 };
 const { main } = await import(pathToFileURL(resolve(DIST, 'cli.js')).href);
@@ -768,7 +774,7 @@ try {
     const { query } = await importSdk();
     const env = await import(pathToFileURL(resolve(DIST, 'internal/child-env.js')).href);
     const settingSources = process.env.SOURCES ? process.env.SOURCES.split(',') : [];
-    const asRun = TARGET === 'bare' ? { env: env.buildChildEnv(process.env), settings: env.buildChildSettings(), strictMcpConfig: settingSources.length === 0 } : { env: { ...process.env } };
+    const asRun = TARGET === 'bare' ? { env: env.buildChildEnv(process.env), settings: env.buildChildSettings([], settingSources), strictMcpConfig: settingSources.length === 0 } : { env: { ...process.env } };
     code = 0;
     for await (const m of query({ prompt: PROMPT, options: { model: 'claude-sonnet-5', maxTurns: 8, settingSources, permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true, ...asRun } })) if (m?.type === 'result' && m.is_error) code = 1;
   } else if (TARGET === 'run') code = await main(argv, { importSdk, userDir: join(OUT, 'home') });
@@ -784,7 +790,7 @@ try {
     code = 0;
   }
 } catch (e) { console.error('main threw', e); code = 99; }
-if (existsSync(join(OUT, 'cfg', 'projects'))) {
+if (existsSync(join(CFG, 'projects'))) {
   // What the auto-memory index holds after the run: the write leg's verdict is on disk, not in a request.
   let held = '(absent)';
   try { held = readFileSync(autoMemFile(), 'utf8').slice(0, 40).trim(); } catch { /* absent */ }

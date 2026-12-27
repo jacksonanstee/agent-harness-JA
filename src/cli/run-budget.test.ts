@@ -8,7 +8,7 @@ import { formatBudgetGapLine, formatStopLine, main, parseRunArgs } from '../cli.
 import { DEFAULT_MAX_BUDGET_USD } from '../internal/limits.js';
 import type { QueryFn, QueryOptions, SdkMessage } from '../session/index.js';
 import { createTelemetryStore, openTelemetryDatabase } from '../telemetry/index.js';
-import { installSigintHandler } from './interrupt.js';
+import { installSigintHandler, onHarnessEnd } from './interrupt.js';
 import { USAGE } from './shared.js';
 import { fakeSpawnChild, promptHookFirst } from '../../test/prompt-hook.js';
 
@@ -285,6 +285,18 @@ describe('installSigintHandler (the default onInterrupt)', () => {
 
     uninstall(); // idempotent after the first signal
     expect(process.listenerCount('SIGINT')).toBe(before);
+  });
+
+  it('keeps the first Ctrl-C beside onHarnessEnd, which ends the process at the second', () => {
+    const exit = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
+    const onFirst = vi.fn();
+    const uninstall = [onHarnessEnd(() => undefined), installSigintHandler(onFirst)];
+    process.emit('SIGINT');
+    expect([onFirst.mock.calls.length, exit.mock.calls]).toEqual([1, []]);
+    process.emit('SIGINT');
+    expect([onFirst.mock.calls.length, exit.mock.calls]).toEqual([1, [[130]]]);
+    for (const undo of uninstall) undo();
+    exit.mockRestore();
   });
 
   it('uninstall removes the listener when no signal came', () => {

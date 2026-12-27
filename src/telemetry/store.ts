@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 
+import { refuseLinkedStore } from '../internal/guarded-read.js';
 import { elideHome, HOME_ELISION_ID } from '../internal/home-elision.js';
 import { isInitCheckPayload, sanitizeInitCheckPayload } from './init-check-row.js';
 import { MIGRATIONS, runMigrations } from './migrations/index.js';
@@ -276,6 +277,7 @@ export interface OpenTelemetryDatabaseOptions {
 export function openTelemetryDatabase(opts: OpenTelemetryDatabaseOptions = {}): Database.Database {
   const path = opts.path ?? DEFAULT_DB_PATH;
   if (path !== ':memory:') {
+    refuseLinkedStore(path);
     mkdirSync(dirname(path), { recursive: true });
   }
   const db = new Database(path);

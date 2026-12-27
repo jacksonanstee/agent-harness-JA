@@ -343,7 +343,7 @@ describe('the agent-definition scan on the run path (#229, ADR-0046)', () => {
   it('a CLI that sends its init message without having run the prompt hook stops the run: exit 2, a fixed line on stderr, no summary line', async () => {
     const sdk = fakeSdk([]);
     // The SDK started the CLI through the session's spawn function, and the CLI never called the prompt hook.
-    const query: QueryFn = (args) => (args.options?.spawnClaudeCodeProcess?.({ command: 'fake', args: [], env: {}, signal: new AbortController().signal }), sdk.query(args));
+    const query: QueryFn = (args) => (args.options?.spawnClaudeCodeProcess?.({ command: 'fake', args: [], env: args.options.env ?? {}, signal: new AbortController().signal }), sdk.query(args));
     const { code, stdout, stderr } = await runMainRaw(runArgs().argv, query);
     expect(code).toBe(2);
     expect(sdk.primary).toHaveLength(1);
@@ -368,6 +368,20 @@ describe('the agent-definition scan on the run path (#229, ADR-0046)', () => {
     expect(code).toBe(2);
     expect(stderr).toMatch(/^run stopped: child not owned: The bundled CLI was not started through the harness's spawn function/m);
     expect(stderr).not.toMatch(/hook canary missed/);
+    expect(stdout).not.toMatch(/\[harness\] model=/);
+  });
+
+  // ADR-0051: the deny rules that keep the agent out of the user's Claude files may be among what the CLI left out.
+  it('a CLI that says it left settings out stops the run: exit 2, its own line, no summary line', async () => {
+    const dropped: QueryFn = () =>
+      (async function* () {
+        yield { type: 'system', subtype: 'init', session_id: 'sdk-1' } as SdkMessage;
+        yield { type: 'system', subtype: 'informational', tag: 'settings_not_in_effect', content: 'flag settings (permissions.deny): Expected array' } as SdkMessage;
+        yield { type: 'result', subtype: 'success', result: 'done', session_id: 'sdk-1', num_turns: 1, total_cost_usd: 0.01 } as SdkMessage;
+      })();
+    const { code, stdout, stderr } = await runMainRaw(runArgs().argv, promptHookFirst(dropped));
+    expect(code).toBe(2);
+    expect(stderr).toMatch(/^run stopped: settings not in effect: /m);
     expect(stdout).not.toMatch(/\[harness\] model=/);
   });
 
@@ -444,7 +458,7 @@ describe('a run error is redacted before the command line prints it (#251)', () 
     const child = spawnChildProcess({ command: process.execPath, args: ['-e', `process.stderr.write('fatal: key ${SECRET} rejected\\n', () => process.exit(2))`], env: {}, signal: new AbortController().signal });
     const exit = new Promise((resolve) => child.once('exit', resolve));
     const query: QueryFn = (args) => {
-      args.options?.spawnClaudeCodeProcess?.({ command: 'fake', args: [], env: {}, signal: new AbortController().signal });
+      args.options?.spawnClaudeCodeProcess?.({ command: 'fake', args: [], env: args.options.env ?? {}, signal: new AbortController().signal });
       return (async function* () {
         for (const matcher of args.options?.hooks?.UserPromptSubmit ?? []) {
           for (const cb of matcher.hooks) await cb({ hook_event_name: 'UserPromptSubmit', prompt: args.prompt }, undefined, { signal: new AbortController().signal });

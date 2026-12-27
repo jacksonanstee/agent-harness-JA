@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createJudgedScanner, MAX_JUDGE_INPUT_BYTES, scan } from '../security/index.js';
 import type { JudgeCall, JudgeCallResult, ScanResult, Verdict } from '../security/index.js';
+import { fakeSpawnChild } from '../../test/prompt-hook.js';
 import {
   AWS,
   AWS_MARKER,
@@ -31,7 +32,7 @@ import {
   judgeLeakedByHookTimeoutWarning,
   judgeRefusedWarning,
 } from './judged-scan.js';
-import type { SdkMessage, SessionDeps } from './types.js';
+import type { SdkMessage, SessionConfig, SessionDeps, SessionJudge, ToollessCli } from './types.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -64,6 +65,26 @@ describe('judge off is today\'s path; judge on adds the matcher timeout and the 
     expect(b.events().map((e) => e.type)).toEqual(['judge-call', 'tool-trace', 'init-check', 'turn-cost']);
     expect(result.judge).toMatchObject({ cap: 5, calls: 1, annotated: 0, tightened: 0 });
     expectNoLostRows(b);
+  });
+});
+
+// With the block on, that CLI is started in a block of its own: blocked-spawn.test.ts.
+describe("how the judge's own CLI is started without the block (ADR-0051)", () => {
+  const files = { home: '/h', folders: ['/h/.claude', '/h/.harness/judge-config-1'], own: '/h/.harness/claude-config' };
+
+  it.each<[string, Partial<SessionConfig>, ToollessCli | undefined]>([
+    ['the folder claudeFiles names, written the plain way, and its own spawn function', { claudeFiles: { ...files, judge: '/h/.harness/x/../judge-config-1' } }, { dir: '/h/.harness/judge-config-1', spawn: fakeSpawnChild }],
+    ['nothing when claudeFiles names no folder', { claudeFiles: files }, undefined],
+    ['nothing by default', {}, undefined],
+  ])('the session hands every judge call %s', async (_which, config, expected) => {
+    const calls = [{ id: 'toolu_1', output: 'plain notes' }, { id: 'toolu_2', failError: 'Exit 1: plain failure' }];
+    const clis: (ToollessCli | undefined)[] = [];
+    const call: SessionJudge['call'] = async (_text, _signal, cli) => {
+      clis.push(cli);
+      return OK('pass');
+    };
+    await start(build(drivenQuery(calls).query, { call, maxCallsPerRun: 5 }), config).run('hi');
+    expect(clis).toEqual([expected, expected]);
   });
 });
 

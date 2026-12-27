@@ -644,5 +644,5 @@ At the SDK call the adversary receives the reviewer instructions, the task promp
 output. The bundled CLI adds an environment block to the request of the adversary and
 of the judge: the working directory path, whether it is a git repository, platform,
 shell, OS version, the model and the date (observed, CLI 2.1.312). The harness does not
-set that directory today, so it is the one the command was run from. The child process
+set that directory without the macOS block (ADR-0051), so it is the one the command was run from; with the block it is an empty folder of that CLI's own (CLI 2.1.357). The child process
 inherits an allowlist of the operator's environment, not all of it.

@@ -39,10 +39,10 @@ const FORCED = {
   ENABLE_BETA_TRACING_DETAILED: '0',
   OTEL_LOG_RAW_API_BODIES: '0',
 };
-const BUILDERS = [
+const BUILDERS: readonly (readonly [string, typeof buildChildEnv])[] = [
   ['buildChildEnv', buildChildEnv],
-  ['buildToollessChildEnv', buildToollessChildEnv],
-] as const;
+  ['buildToollessChildEnv', (inherited, forced) => buildToollessChildEnv(inherited, undefined, forced)],
+];
 
 describe('the forced table (#250, #254, #255, #251)', () => {
   it('is frozen and holds exactly these entries, by their CLI names', () => {
@@ -166,6 +166,16 @@ describe('buildToollessChildEnv (#251, #261): the judge and the adversary inheri
     const primary = buildChildEnv(inherited);
     for (const [name, value] of Object.entries(buildToollessChildEnv(inherited))) expect(primary[name], name).toBe(value);
   });
+
+  // ADR-0051: beside a session with the block, a script can write the primary session's config folder and the folders on the
+  // operator's PATH (`npm run` puts the project's first), and the CLI looks up `security` and `git` there.
+  it("has the config folder the caller names and only the system's folders on PATH, over the inherited ones in any letter case", () => {
+    const inherited = { PATH: '/project/node_modules/.bin:/usr/bin', Path: '/planted', CLAUDE_CONFIG_DIR: '/shared', Claude_Config_Dir: '/shared-too', LC_ALL: 'C' };
+    const own = { CLAUDE_CONFIG_DIR: '/own', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
+    expect(buildToollessChildEnv(inherited, '/own')).toEqual({ LC_ALL: 'C', ...own, ...FORCED });
+    expect(buildToollessChildEnv({}, '/own')).toEqual({ ...own, ...FORCED });
+    expect(inherited).toMatchObject({ PATH: '/project/node_modules/.bin:/usr/bin', CLAUDE_CONFIG_DIR: '/shared' });
+  });
 });
 
 describe('CHILD_ENV_NAME_POLICY: what the settings-env scan refuses in a settings file', () => {
@@ -235,7 +245,7 @@ describe('childConfigDir: the config directory the child is handed', () => {
     expect(childConfigDir({ Claude_Config_Dir: '/cfg' }, 'darwin')).toBeUndefined();
   });
 
-  it('both builders hand the child the same directory, so the judge reads the config the primary session does', () => {
+  it('both builders hand the child the same directory unless the caller names one, so the judge reads the config the primary session does', () => {
     expect(buildToollessChildEnv({ CLAUDE_CONFIG_DIR: '/cfg' })['CLAUDE_CONFIG_DIR']).toBe(childConfigDir({ CLAUDE_CONFIG_DIR: '/cfg' }));
   });
 
@@ -246,9 +256,14 @@ describe('childConfigDir: the config directory the child is handed', () => {
 });
 
 describe('buildChildSettings (#250, #254, #255, #251): the flag-settings layer that repeats the forced table', () => {
-  it('is an env block holding exactly the forced table', () => {
-    expect(buildChildSettings()).toEqual({ env: FORCED });
+  it('is an env block holding exactly the forced table, and with no setting source the switch that turns hook commands and plug-ins off', () => {
+    expect(buildChildSettings()).toEqual({ env: FORCED, disableAllHooks: true });
+    expect(buildChildSettings([], [])).toEqual({ env: FORCED, disableAllHooks: true });
     expect(buildChildSettings().env).toEqual({ ...FORCED_CHILD_ENV });
+  });
+
+  it.each([[['project']], [['user', 'project', 'local']]])('leaves the hooks of the sources %j on: the operator asked for them', (sources) => {
+    expect(buildChildSettings([], sources)).toEqual({ env: FORCED });
   });
 
   it('is a fresh object each call, never the frozen table itself', () => {
@@ -256,5 +271,13 @@ describe('buildChildSettings (#250, #254, #255, #251): the flag-settings layer t
     expect(a).not.toBe(buildChildSettings());
     expect(a.env).not.toBe(FORCED_CHILD_ENV);
     expect(a.env).not.toBe(buildChildSettings().env);
+  });
+
+  it('adds the deny rules it is given, and no `permissions` key without one (ADR-0051)', () => {
+    const deny = ['Read(//h/.claude/**)'];
+    const settings = buildChildSettings(deny);
+    expect(settings).toEqual({ env: FORCED, permissions: { deny }, disableAllHooks: true });
+    expect(settings.permissions?.deny).not.toBe(deny);
+    expect(buildChildSettings([])).not.toHaveProperty('permissions');
   });
 });

@@ -157,7 +157,7 @@ describe('a whole keyed run over a fake SDK', () => {
     expect(seen.map((o) => o.model)).toEqual([...ARMS]);
     expect(trees[0]).toEqual(['REVIEW.diff', 'docs', 'src']);
     for (const o of seen) {
-      expect(o).toMatchObject({ tools: ['Read', 'Grep', 'Glob'], settingSources: [], strictMcpConfig: true, skills: [], persistSession: false, effort: 'high' });
+      expect(o).toMatchObject({ tools: ['Read', 'Grep', 'Glob'], settingSources: [], settings: { disableAllHooks: true }, strictMcpConfig: true, skills: [], persistSession: false, effort: 'high' });
       expect(o.maxBudgetUsd).toBe(reviewCapUsd(o.model ?? ''));
       expect(existsSync(o.cwd ?? '')).toBe(false);
     }

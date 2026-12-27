@@ -7,5 +7,7 @@ import type { SettingSource } from '../security/index.js';
 export function sdkStartLine(sources: readonly SettingSource[]): string | null {
   const inherited = SETTING_SOURCES.filter((source) => sources.includes(source));
   if (inherited.length === 0) return null;
-  return `[harness] claude code settings: inherited (${inherited.join(', ')}); their permission rules, hooks, plugins, MCP servers and CLAUDE.md files apply to this run`;
+  const line = `[harness] claude code settings: inherited (${inherited.join(', ')}); their permission rules, hooks, plugins, MCP servers and CLAUDE.md files apply to this run`;
+  // Without "user" the CLI has a config folder of its own, and the `.claude.json` in it holds nothing of the user's (ADR-0051).
+  return inherited.includes('user') ? line : `${line}; what your ~/.claude.json holds for this project does not`;
 }

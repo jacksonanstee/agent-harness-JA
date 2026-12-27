@@ -163,7 +163,7 @@ function telemetryDb(deps: DoctorDeps, path: string): Outcome {
   } catch (error: unknown) {
     return ['bad', `SQLite does not load: ${message(error)}`];
   }
-  // run opens the path with no symlink check, so a link would be written through.
+  // run refuses a database behind a link in the project.
   const links = findSymlinkedComponents(deps.dir, [DEFAULT_DB_PATH.replace(/^\.\//, '')]).filter((rel) => rel !== '.');
   if (links.length > 0) return ['bad', `symlink at ${links.join(', ')}`];
   const stat = statOrNull(path);

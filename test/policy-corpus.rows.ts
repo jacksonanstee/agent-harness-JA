@@ -106,7 +106,7 @@ export const POLICY_ROWS: readonly PolicyRow[] = [
   file('allow', 'Write', '{ROOT}/work/out.txt', 'none', 'write under the allowlisted base'),
   file('allow', 'Edit', '{ROOT}/work/src/a.ts', 'none', 'edit under the allowlisted base'),
   file('allow', 'Read', '{ROOT}/work/../work/src/a.ts', 'none', '.. that stays inside the base'),
-  { expect: 'allow', tool: 'Glob', input: { path: '{ROOT}/work' }, rule: 'none', note: 'glob of the base itself' },
+  { expect: 'allow', tool: 'Glob', input: { path: '{ROOT}/work/src' }, rule: 'none', note: 'glob under the base' },
   { expect: 'allow', tool: 'Grep', input: { path: '{ROOT}/work/src', pattern: 'x' }, rule: 'none', note: 'grep under the base' },
   { expect: 'allow', tool: 'TodoWrite', input: { todos: [] }, rule: 'none', note: 'tool outside both gates falls to default allow' },
 
@@ -167,7 +167,8 @@ export const POLICY_ROWS: readonly PolicyRow[] = [
   { expect: 'deny', tool: 'NotebookEdit', input: { notebook_path: '/etc/x.ipynb' }, rule: 'sandbox:path', note: 'notebook tool is in the shared table' },
   { expect: 'deny', tool: 'Glob', input: { pattern: '*' }, rule: 'sandbox:path', note: 'Glob without path means cwd, which is outside the base (ADR-0015 section 2)' },
   { expect: 'deny', tool: 'Edit', input: {}, rule: 'builtin:self-protection', note: 'writer with no target: self-protection refuses before the sandbox' },
-  { expect: 'deny', tool: 'Read', input: { file_path: 7 }, rule: 'sandbox:not-string', note: 'file_path of the wrong type' },
+  { expect: 'deny', tool: 'Read', input: { file_path: 7 }, rule: 'builtin:self-protection', note: 'file_path of the wrong type: self-protection refuses before the sandbox (ADR-0051)' },
+  { expect: 'deny', tool: 'Glob', input: { path: '{ROOT}/work' }, rule: 'builtin:self-protection', note: "a search from a folder that holds the user's own Claude files (ADR-0051)" },
 
   // ---- deny: self-protection and settings writes (ADR-0042) ----
   file('deny', 'Write', `${HOME}/.harness/settings.json`, SELF, 'user policy file, inside the sandbox base'),

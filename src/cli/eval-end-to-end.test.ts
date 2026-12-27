@@ -78,7 +78,7 @@ describe('eval drives a task session through the harness spawn (#265)', () => {
     // Starts its "process" as the SDK does, then begins the turn without ever calling the prompt hook.
     const noHook: QueryFn = (args) => {
       // If the seam were dropped this would reach the real spawn: the command does not exist, and its error is heard.
-      const child = args.options?.spawnClaudeCodeProcess?.({ command: 'harness-test-no-such-command', args: [], env: {}, signal: new AbortController().signal });
+      const child = args.options?.spawnClaudeCodeProcess?.({ command: 'harness-test-no-such-command', args: [], env: args.options.env ?? {}, signal: new AbortController().signal });
       child?.on('error', () => undefined);
       return turn(args);
     };
@@ -92,6 +92,19 @@ describe('eval drives a task session through the harness spawn (#265)', () => {
     const { code, rows, children, queries, stderr } = await evalGoldenTask(turn, 3);
     expect({ code, rows, queries, children }).toEqual({ code: 2, rows: null, queries: 1, children: [] });
     expect(stderr).toMatch(/^eval stopped: child not owned: /m);
+  });
+
+  it('settings the CLI left out stop the pack the same way (ADR-0051)', async () => {
+    const dropped: QueryFn = () =>
+      (async function* () {
+        yield INIT;
+        yield { type: 'system', subtype: 'informational', tag: 'settings_not_in_effect', content: 'flag settings (permissions.deny): Expected array' } as SdkMessage;
+        yield RESULT;
+      })();
+    const { code, rows, children, queries, stderr } = await evalGoldenTask(promptHookFirst(dropped), 3);
+    expect({ code, rows, queries }).toEqual({ code: 2, rows: null, queries: 1 });
+    expect(stderr).toMatch(/^eval stopped: settings not in effect: /m);
+    expect(children.map((child) => child.signals)).toEqual([['SIGKILL']]);
   });
 
   it('control: an ordinary session error is that task\'s row, and the pack goes on: exit 1', async () => {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FORCED_CHILD_ENV } from '../internal/child-env.js';
 import { isToollessAllowedName } from '../internal/child-env-policy.js';
+import { fakeSpawnChild } from '../../test/prompt-hook.js';
 import { createJudgedScanner, toInjectionJudge } from '../security/index.js';
 import type { JudgeCallResult, ScanResult } from '../security/index.js';
 import { spawnChildProcess } from './child-process.js';
@@ -273,7 +274,7 @@ describe('pin 18: buildJudge is a de-fanged, isolated single completion', () => 
       const fake = fakeQuery([resultMessage('{"verdict":"block"}', 0.002)]);
       await buildJudge(fake.query, MODEL, fixedNonce)(TEXT);
       expect(fake.captured[0]?.options?.env?.[name]).toBe('1');
-      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON });
+      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON, disableAllHooks: true });
     });
 
     it.each(['ENABLE_BETA_TRACING_DETAILED', 'OTEL_LOG_RAW_API_BODIES'])('holds %s off in env and in flag settings over an inherited "1"', async (name) => {
@@ -281,7 +282,7 @@ describe('pin 18: buildJudge is a de-fanged, isolated single completion', () => 
       const fake = fakeQuery([resultMessage('{"verdict":"block"}', 0.002)]);
       await buildJudge(fake.query, MODEL, fixedNonce)(TEXT);
       expect(fake.captured[0]?.options?.env?.[name]).toBe('0');
-      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON });
+      expect(fake.captured[0]?.options?.settings).toEqual({ env: FORCED_ON, disableAllHooks: true });
     });
 
     // #251, #261: a tool-less child inherits an allowlist, not the operator's environment.
@@ -317,6 +318,22 @@ describe('pin 18: buildJudge is a de-fanged, isolated single completion', () => 
       expect(env).toMatchObject({ PATH: '/usr/bin:/bin', LC_ALL: 'C', https_proxy: 'http://127.0.0.1:1', AWS_PROFILE: 'bedrock', ANTHROPIC_API_KEY: 'fake-k', ANTHROPIC_BASE_URL: 'http://127.0.0.1:1', CLAUDE_CONFIG_DIR: '/cfg' });
       // Every name passed is the forced table's or one the tool-less allowlist admits.
       for (const name of Object.keys(env)) expect(name in FORCED_CHILD_ENV || isToollessAllowedName(name), name).toBe(true);
+    });
+
+    // ADR-0051: a script the agent runs can write the main CLI's config folder, the project and what is on the operator's PATH.
+    it("is started the way the caller says for that call, in that folder; and in the operator's environment when it says none", async () => {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', '/shared');
+      vi.stubEnv('PATH', '/project/node_modules/.bin:/usr/bin');
+      const fake = fakeQuery([resultMessage('{"verdict":"block"}', 0.002)]);
+      const call = buildJudge(fake.query, MODEL, fixedNonce);
+      await call(TEXT, undefined, { dir: '/own', spawn: fakeSpawnChild });
+      await call(TEXT);
+      const [own, plain] = fake.captured.map(({ options }) => options);
+      expect(own?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/own', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+      expect(own).toMatchObject({ cwd: '/own', spawnClaudeCodeProcess: fakeSpawnChild });
+      expect(plain?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/shared', PATH: '/project/node_modules/.bin:/usr/bin' });
+      expect(plain?.cwd).toBeUndefined();
+      expect(plain?.spawnClaudeCodeProcess).toBe(spawnChildProcess);
     });
   });
 

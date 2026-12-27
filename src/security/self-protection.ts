@@ -30,11 +30,26 @@
 // configuration (`git-protection.ts`), and the harness's own installed code
 // (`own-code.ts`).
 //
+// Since 25/12/2026 also the user's own Claude files, READS included (owner's
+// ruling 24/12/2026, ADR-0051): `~/.claude`, `~/.claude.json`, the folder
+// `CLAUDE_CONFIG_DIR` names, and what the caller adds as `privateDirs` (the
+// list in `claude-files.ts`). Refused with them: a search from a folder above
+// one, and a Bash command that names one (`command-paths.ts`), leads into one
+// by its `cd`s (`command-folders.ts`) or by a link (`command-links.ts`), or
+// starts the Keychain's program (`keychain-command.ts`). Not seen here: a
+// script that holds the path, `grep -r x ~`, a path built at run time. The
+// CLI's own deny rules and, on macOS, the block around the CLI
+// (`claude-files-block.ts`) stand behind this one.
+//
 // What these rules cost, on purpose (false positives accepted by the owner):
-// - Bash refuses READS too, as D4 always has: `cat scheduled_tasks.json`,
-//   `ls` or `jq` over `~/.claude/projects`, and a repository's own
-//   `projects/<x>/memory/` or `agent-memory/` folder named in a command. The
-//   Read, Grep and Glob tools are not affected.
+// - Bash refuses READS too, as D4 always has: `cat scheduled_tasks.json`, and a
+//   repository's own `projects/<x>/memory/` or `agent-memory/` folder named in
+//   a command. The Read, Grep and Glob tools may read those.
+// - Any Bash text that names `~/.claude` is refused, a commit message too, and
+//   so is a relative word that would lead there from a folder the same command
+//   names (`ls ~ .claude`). The folder `/` is such a one: code with a `'/'` in
+//   quotes and a pattern like `**` is refused, as a program could stand in it.
+//   The slash of a comment or a sum does not count (`signsAmong`).
 // - A file named like a `--db` that lies outside `.harness`, or like one of
 //   its sidecars, is refused under every folder, by the writer tools and Bash.
 // - The name rule sees a name that is written out. A glob, a variable or a
@@ -51,24 +66,30 @@
 // candidate path (a word with a `/`, its pieces, and a bare argument,
 // quoted or not) through the same real-path test, plus any absolute mention; it is
 // defence in depth, bypassable by a path built at run time.
-import { lstatSync, readlinkSync } from 'node:fs';
-import { dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import { SCHEDULED_TASKS_FILE } from '../internal/child-env.js';
-import { CASE_INSENSITIVE_PLATFORM, canonicalizePath, TOOL_TARGET_FIELDS } from '../internal/tool-targets.js';
+import { foldCase, TOOL_TARGET_FIELDS, type ToolTarget } from '../internal/tool-targets.js';
 import { managedSettingsDir } from './agent-definitions.js';
-import { changesGit, GIT_DIR, GIT_RUNS, gitRoots, IN_GIT_DIR, name, SHELLS } from './git-protection.js';
+import { leadsIntoPrivate } from './command-folders.js';
+import { linkReader } from './command-links.js';
+import { candidatePaths, expandHome, fromHere, MAX_CANDIDATES, signsAmong, unmark } from './command-paths.js';
+import { changesGit, GIT_DIR, GIT_RUNS, gitRoots, IN_GIT_DIR } from './git-protection.js';
+import { readsKeychain } from './keychain-command.js';
 import { LOADED_DIRS, loadedRoots } from './loaded-roots.js';
 import { ownCodeDirs } from './own-code.js';
 import type { PreToolLike } from './pre-tool-like.js';
+import { expandTilde, fold, isAbovePrivate, isPrivate, pathForms, type PrivatePlaces, rawAbsolute, realFrom, realResolve, type Target, under, wildcardPlaces } from './private-places.js';
 import { ALL_SETTING_SOURCES, managedDropInDir, settingsEnvFiles } from './settings-env.js';
 import { shellCommands, UnreadableCommand } from './shell-commands.js';
+import { groupsAsWildcards, spelledOut, writtenOut } from './shell-words.js';
 
 /** The one reason the model reads. Fixed text: it never echoes a path (ADR-0031). */
 export const SELF_PROTECTION_REASON =
-  "self-protection: the agent may not change the harness's own settings, telemetry or skills, " +
+  "self-protection: the agent may not read or change the user's own Claude files (the .claude folder and .claude.json in the user's folder, the folder CLAUDE_CONFIG_DIR names, the macOS Keychain that holds the login), " +
+  "or change the harness's own settings, telemetry or skills, " +
   "or the bundled CLI's settings, skills, commands, agents, workflows and .mcp.json, or its scheduled-tasks and memory files, which are refused by name under any folder, or git hooks and git configuration, or the harness's own installed code; " +
-  'edit the file yourself if the change is intended (ADR-0042)';
+  'for a result that was saved there, run a narrower command or write its output to a file in the project; text that only names one of them goes through the Write tool, a commit message with it through git commit -F; edit the file yourself if the change is intended (ADR-0042, ADR-0051)';
 
 export class SelfProtectionViolation extends Error {
   constructor() {
@@ -79,18 +100,13 @@ export class SelfProtectionViolation extends Error {
 
 /** SQLite's sidecars for a WAL database (the telemetry store sets journal_mode = WAL). */
 const DB_SIDECARS = ['', '-wal', '-shm', '-journal'] as const;
-/**
- * Symlink hops followed in TOTAL per path before giving up, as Linux counts
- * them (40; macOS's own limit is 32). A per-nesting limit is not enough: a doubling link tree
- * (`Ln -> L(n-1)/L(n-1)`) is exponential in total hops (docs parity H1).
- */
-const MAX_LINK_HOPS = 40;
-
 export interface ProtectedRoot {
   /** 'dir' protects the path and everything under it; 'file' only the path itself, and 'git-file', a worktree's `.git`, the same but not from every Bash command that names it. */
   readonly kind: 'dir' | 'file' | 'git-file';
   /** Canonical forms: as written, and by real path when that differs. */
   readonly forms: readonly string[];
+  /** One of the user's own Claude folders: refused to a tool that only reads, too, and to a search from a folder above it. */
+  readonly private?: true;
 }
 
 export interface ProtectedRoots {
@@ -130,6 +146,8 @@ export interface ProtectedRootsInput {
    * whatever this says.
    */
   claudeConfigDir: string | undefined;
+  /** More folders of the user's own Claude files, as written: the one `CLAUDE_CONFIG_DIR` named when the child is handed another (ADR-0051). */
+  privateDirs?: readonly string[];
   /**
    * The directory of the CLI's managed settings. Default: the platform's own
    * (`managedSettingsDir`). A seam for tests.
@@ -177,79 +195,25 @@ const AGENT_MEMORY_WALK = /(?:^|\/)agent-memory(?:-local)?(?:\/|$)/u;
  */
 const MEMORY_WALK = /(?:^|\/)projects\/[^/]+\/memory(?:\/|$)/u;
 
-function fold(text: string): string {
-  const nfc = text.normalize('NFC');
-  return CASE_INSENSITIVE_PLATFORM ? nfc.toLowerCase() : nfc;
-}
-
-/** Joins without normalising, so a `..` survives to the component walk. */
-function rawAbsolute(path: string, cwd: string): string {
-  return isAbsolute(path) ? path : `${cwd}${sep}${path}`;
-}
-
+/** The variable the CLI hands its commands, where a command asks for its value: it names a private folder. */
+const CONFIG_DIR_VARIABLE = /\$\{?[!#]?CLAUDE_CONFIG_DIR(?![A-Za-z0-9_])/u;
 /**
- * The real path of `path` as the kernel would resolve it: components are
- * taken left to right, each existing symlink is followed (a dangling link's
- * target too), and `..` is applied to the RESOLVED prefix. A component that
- * does not exist is kept as written, and so is what follows it, unread. Null when the shared hop budget runs out
- * or a link vanishes while it is read.
+ * What Claude keeps outside its config folder, under the user's: the login (the CLI saves it in the macOS Keychain, Anthropic's other
+ * tools in `.config/anthropic`), the desktop app's data and logs, and the CLI's logs. Closed on every platform; one that is not there costs nothing.
  */
-function realResolve(path: string, budget: { hops: number } = { hops: MAX_LINK_HOPS }): string | null {
-  const { root } = parse(path);
-  let current = root;
-  const missing: string[] = [];
-  for (const part of path.slice(root.length).split(sep)) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') {
-      if (missing.pop() === undefined) current = dirname(current);
-      continue;
-    }
-    if (missing.length > 0) {
-      missing.push(part);
-      continue;
-    }
-    const next = join(current, part);
-    let isLink: boolean;
-    try {
-      isLink = lstatSync(next).isSymbolicLink();
-    } catch {
-      missing.push(part); // or unreadable: then nothing under it can be read either
-      continue;
-    }
-    if (!isLink) {
-      current = next;
-      continue;
-    }
-    if (budget.hops <= 0) return null;
-    budget.hops -= 1;
-    let target: string;
-    try {
-      target = readlinkSync(next);
-    } catch {
-      return null; // the link changed under us: unresolvable, never "allow"
-    }
-    const resolved = realResolve(isAbsolute(target) ? target : `${current}${sep}${target}`, budget);
-    if (resolved === null) return null;
-    current = resolved;
-  }
-  return missing.length === 0 ? current : join(current, missing.join(sep));
-}
-
-/**
- * Canonical forms of an ABSOLUTE path: as written (lexically resolved) and by
- * real path. `resolved` is false when the real path could not be followed
- * (hop limit, a link that vanished), which a TARGET treats as protected.
- */
-export function pathForms(absolute: string): { forms: string[]; resolved: boolean } {
-  const lexical = canonicalizePath(absolute);
-  const real = realResolve(absolute);
-  if (real === null) return { forms: [lexical], resolved: false };
-  const realForm = canonicalizePath(real);
-  return { forms: realForm === lexical ? [lexical] : [lexical, realForm], resolved: true };
-}
-
-function under(child: string, parent: string): boolean {
-  return child === parent || child.startsWith(parent.endsWith(sep) ? parent : parent + sep);
+export const CLAUDE_ELSEWHERE: readonly string[] = [
+  'Library/Keychains',
+  'Library/Application Support/Claude',
+  'Library/Logs/Claude',
+  'Library/Caches/claude-cli-nodejs',
+  '.cache/claude-cli-nodejs',
+  '.config/Claude',
+  '.config/anthropic',
+];
+/** True when a relative word walks into a protected place from a folder the command may have changed to. */
+function walksIn(path: string): boolean {
+  const folded = fold(path);
+  return MEMORY_WALK.test(folded) || AGENT_MEMORY_WALK.test(folded) || SETTINGS_WALK.test(folded);
 }
 
 /** Builds the protected set once per session, before any tool call. */
@@ -259,9 +223,11 @@ export function buildProtectedRoots(input: ProtectedRootsInput): ProtectedRoots 
   if (configured !== undefined && typeof configured !== 'string') {
     throw new TypeError('ProtectedRootsInput.claudeConfigDir must be a string or undefined');
   }
-  // The CLI's config directories: the default under the user directory, always, and the one the child is handed.
-  const configDirs = [join(input.userDir, '.claude')];
-  if (configured !== undefined && configured !== '') configDirs.push(resolve(cwd, configured));
+  const others: readonly unknown[] = input.privateDirs ?? [];
+  if (!others.every((dir): dir is string => typeof dir === 'string')) throw new TypeError('ProtectedRootsInput.privateDirs must hold strings');
+  // The CLI's config directories: the default under the user directory, always, the one the child is handed, and any other the user named.
+  const named = [configured ?? '', ...others].filter((dir) => dir !== '');
+  const configDirs = [...new Set([join(input.userDir, '.claude'), ...named.map((dir) => resolve(cwd, dir))])];
   const dirs = [
     join(input.userDir, '.harness'),
     join(cwd, '.harness'),
@@ -306,8 +272,11 @@ export function buildProtectedRoots(input: ProtectedRootsInput): ProtectedRoots 
   const settingsRoots = settingsFiles.map((f) => root(GIT_DIR.test(f) ? 'git-file' : 'file', f));
   const insideADir = (file: ProtectedRoot): boolean =>
     file.forms.some((form) => dirRoots.some((dir) => dir.forms.some((d) => under(form, d))));
+  // Whole, reads included (owner ruling 24/12/2026, ADR-0051). Not among `dirRoots`, so the names refused wherever they point stay as they were.
+  const privateDirs = [...configDirs, ...CLAUDE_ELSEWHERE.map((dir) => join(input.userDir, dir))];
+  const privateRoots = privateDirs.map((dir): ProtectedRoot => ({ ...root('dir', dir), private: true }));
   return {
-    roots: [...dirRoots, ...fileRoots, ...settingsRoots],
+    roots: [...privateRoots, ...dirRoots, ...fileRoots, ...settingsRoots],
     fileNames: new Set(fileRoots.filter((file) => !insideADir(file)).flatMap((file) => file.forms.map(lastComponent))),
     home: resolve(input.userDir),
     cwd,
@@ -319,7 +288,7 @@ function lastComponent(path: string): string {
   let end = path.length; // not a pattern: `[/\\]+$` starts again at every slash of a long run
   while (/[/\\]/u.test(path[end - 1] ?? '')) end -= 1;
   const trimmed = path.slice(0, end);
-  return trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1).normalize('NFC').toLowerCase();
+  return foldCase(trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1));
 }
 
 /** True when the path's last component is the name of a protected file (see `ProtectedRoots.fileNames`). */
@@ -328,94 +297,17 @@ function namesProtectedFile(path: string, roots: ProtectedRoots): boolean {
   return roots.fileNames.has(name) || CLI_ONLY_SETTINGS_NAME.test(name);
 }
 
-function expandTilde(path: string, home: string): string {
-  return path === '~' || path.startsWith('~/') ? home + path.slice(1) : path;
+/** The forms of a target or command word, relative to the working directory, whose real path a caller with many words hands over. */
+function targetForms(path: string, roots: ProtectedRoots, realCwd: string | null = null): Target {
+  const full = expandTilde(path, roots.home);
+  return pathForms(rawAbsolute(full, roots.cwd), realCwd === null || isAbsolute(full) ? undefined : realFrom(realCwd, full));
 }
 
-/** The forms of a target or command word, relative to the working directory. */
-function targetForms(path: string, roots: ProtectedRoots): ReturnType<typeof pathForms> {
-  return pathForms(rawAbsolute(expandTilde(path, roots.home), roots.cwd));
-}
-
-function isProtected(target: ReturnType<typeof pathForms>, gitPart: { test(path: string): boolean }, roots: readonly ProtectedRoot[]): boolean {
+function isProtected(target: Target, gitPart: { test(path: string): boolean }, roots: readonly ProtectedRoot[]): boolean {
   if (!target.resolved || target.forms.some((form) => gitPart.test(form))) return true;
   return roots.some((root) =>
     root.forms.some((form) => target.forms.some((c) => (root.kind === 'dir' ? under(c, form) : c === form))),
   );
-}
-
-/**
- * Stand-ins for the user and the working directory while a command is split,
- * so a space or an apostrophe in their names splits nothing. A NUL cannot be
- * in a file name, and any in the command are dropped first, as Bash drops them.
- */
-const HOME_MARK = '\0h';
-const CWD_MARK = '\0c';
-function unmark(text: string, roots: ProtectedRoots): string {
-  return text.includes('\0') ? text.replaceAll(HOME_MARK, () => roots.home).replaceAll(CWD_MARK, () => roots.cwd) : text;
-}
-
-/**
- * The command with `HOME` and `~` spellings replaced, for matching only:
- * every `${HOME…}` form (one nesting level) and `$HOME` become the mark for the user
- * directory, a word-initial `~` too and `~+` the working directory's; the `$`
- * of `$"…"` is dropped. Not a shell: a path built at run time
- * still gets past it (R-23).
- */
-function expandHome(command: string): string {
-  return command
-    .replaceAll('\0', '')
-    .replace(/\$(?=")/gu, '')
-    // Commands in it (`${HOME:+$(…)}`) stay, to be read.
-    .replace(/\$\{HOME(?:[^{}]|\{[^{}]*\})*\}/gu, (form) => (/[(`]/u.test(form) ? form : '') + HOME_MARK)
-    .replace(/\$HOME(?![A-Za-z0-9_])/gu, HOME_MARK)
-    .replace(/(^|[\s=:(<>|;&`'"])~\+(?=\/|$|[\s;&|)<>'"])/gu, `$1${CWD_MARK}`)
-    .replace(/(^|[\s=:(<>|;&`'"])~(?=\/|$|[\s;&|)<>'"])/gu, `$1${HOME_MARK}`);
-}
-
-/** A cluster of more letters than this after one `-` is refused: each suffix could be a glued path. */
-const MAX_GLUED_LETTERS = 64;
-/** A command that names more different paths than this is refused: each costs file-system calls. */
-const MAX_CANDIDATES = 20_000;
-
-/** The words of a command with a blank in them (what a shell splits at), and those inside each. Beside a shell's name one is a script, so its own words count too. Each level is shorter than the one around it. */
-function quotedWords(command: string): string[] {
-  return shellCommands(command, true).flatMap((words) => {
-    const shell = words.some((word) => SHELLS.has(name(word)));
-    return words.filter((word) => /[ \t\n]/u.test(word)).flatMap((word) => [word, ...(shell ? shellCommands(word).flat() : []), ...quotedWords(word)]);
-  });
-}
-
-/**
- * The candidate paths in a command, or null when there are too many to check.
- * A word with a `/` is a path, and so is
- * each piece of it split at spaces, commas, quotes, brackets, `;` and braces
- * (code inside one quoted argument), each `=`-separated piece, and the value
- * glued to a short option or a flag cluster (`-C.harness`, `-rt.harness`). A word with no space and no
- * `/`, quoted or not, is an argument, so a bare `skills` or `.harness` counts
- * as that folder (owner ruling, revised 29/10/2026: `cp -r x skills` writes);
- * quoted text with a space in it (`-m "add skills"`) counts only as a whole,
- * as does a quoted word inside it, at any depth (`bash -c 'cp x "my skills"'`): it is then
- * a folder's name only when the folder has a space in its own.
- */
-function candidatePaths(command: string): ReadonlySet<string> | null {
-  const out = new Set<string>();
-  for (const word of [...shellCommands(command).flat(), ...quotedWords(command)]) {
-    const spaced = /\s/u.test(word);
-    const bareArgument = !spaced && !word.includes('/');
-    for (const piece of new Set([word, ...word.split(/[\s,'"()[\]{};]+/u)])) {
-      // A value glued to a short option, alone or after a flag cluster
-      // (`-o.harness/x`, `-C.harness`, `-rt.harness`): every suffix after a letter.
-      const letters = /^-([A-Za-z]+)./u.exec(piece)?.[1]?.length ?? 0;
-      if (letters > MAX_GLUED_LETTERS) return null;
-      const glued = Array.from({ length: letters }, (_, k) => piece.slice(k + 2));
-      for (const part of [piece, ...piece.split('='), ...glued]) {
-        if (part !== '' && (bareArgument || part.includes('/') || /\s/u.test(part))) out.add(part);
-      }
-      if (out.size > MAX_CANDIDATES) return null;
-    }
-  }
-  return out;
 }
 
 // After an absolute mention: end, a path separator, whitespace, a quote, a
@@ -437,59 +329,130 @@ function mentionsAbsolute(command: string, roots: ProtectedRoots): boolean {
   );
 }
 
-function commandIsProtected(command: string, roots: ProtectedRoots): boolean {
+/**
+ * A check that takes longer, from one folder, refuses the command: an answer that comes too late may not count (seen for a post-tool hook, ADR-0037), and a
+ * look-up on a network drive, or of a name in a Mac's `/home`, takes milliseconds.
+ */
+const MAX_CHECK_MS = 10_000;
+
+function commandIsProtected(command: string, roots: ProtectedRoots, places: PrivatePlaces): boolean {
   // `$HO\` at the end of a line is found only with the lines joined; `\\` there joins nothing.
   const joined = command.replace(/\\([\s\S])/gu, (pair, next) => (next === '\n' ? '' : pair));
+  // Finding a word's real path costs file-system calls, so each different word is looked up once per command.
+  const known = new Map<string, Target>();
+  const realCwd = realResolve(roots.cwd);
+  const started = performance.now();
+  const inTime = (): void => {
+    if (performance.now() - started > MAX_CHECK_MS) throw new UnreadableCommand();
+  };
+  const formsOf = (word: string): Target => {
+    inTime();
+    const forms = known.get(word) ?? targetForms(word, roots, realCwd);
+    known.set(word, forms);
+    return forms;
+  };
+  const leadsThroughLink = linkReader(formsOf, roots, places, inTime);
   try {
-    return [...new Set([command, joined])].some((text) => textIsProtected(text, roots));
+    return [...new Set([command, joined].flatMap(spelledOut))].some((text) => textIsProtected(text, { formsOf, leadsThroughLink }, roots, places));
   } catch (error) {
     if (error instanceof UnreadableCommand) return true;
     throw error;
   }
 }
 
-function textIsProtected(command: string, roots: ProtectedRoots): boolean {
-  const expanded = expandHome(command);
-  const candidates = candidatePaths(expanded);
-  if (candidates === null) return true;
-  // Finding a word's real path costs file-system calls, so each different word is looked up once per command.
-  const known = new Map<string, ReturnType<typeof pathForms>>();
-  const formsOf = (word: string): ReturnType<typeof pathForms> => {
-    const forms = known.get(word) ?? targetForms(word, roots);
-    known.set(word, forms);
-    return forms;
-  };
+interface Readers {
+  readonly formsOf: (word: string) => Target;
+  readonly leadsThroughLink: ReturnType<typeof linkReader>;
+}
+
+function textIsProtected(command: string, { formsOf, leadsThroughLink }: Readers, roots: ProtectedRoots, places: PrivatePlaces): boolean {
+  const expanded = expandHome(command, roots.home);
+  if (CONFIG_DIR_VARIABLE.test(expanded)) return true;
+  const texts = [...new Set([expanded, groupsAsWildcards(expanded)])];
+  const candidates = texts.map(candidatePaths);
+  if (candidates.includes(null)) return true;
   // A `.git` itself is common in ordinary commands (`--exclude-dir=.git`), so naming a worktree's is not enough: `changesGit` decides.
   const named = roots.roots.filter((root) => root.kind !== 'git-file');
   const isGitDir = (word: string): boolean => formsOf(unmark(word, roots)).forms.some((form) => GIT_DIR.test(form));
+  const signs = signsAmong(candidates[0] ?? new Set(), expanded);
+  const written = new Set<string>();
+  for (const candidate of candidates.flatMap((list) => [...(list ?? [])])) {
+    if (signs.has(candidate)) continue;
+    // `$PWD` as a folder of the project that nobody knows too, as with any other variable: after a `cd`, its `..` can be the project's own.
+    for (const word of [fromHere(candidate), candidate.replace(/^\0c\//u, '$PWD/')].map((read) => unmark(read, roots))) {
+      for (const way of [word, ...writtenOut(word)]) written.add(way);
+    }
+    if (written.size > MAX_CANDIDATES) return true;
+  }
+  const words = [...written].flatMap((word) => [word, ...wildcardPlaces(word, formsOf, places)]);
   return (
-    [...candidates].map((word) => unmark(word, roots)).some((path) => isProtected(formsOf(path), GIT_RUNS, named) || namesProtectedFile(path, roots) || MEMORY_WALK.test(path) || AGENT_MEMORY_WALK.test(path) || SETTINGS_WALK.test(path)) ||
+    readsKeychain(expanded) ||
+    words.some((path) => isPrivate(formsOf(path), places) || isProtected(formsOf(path), GIT_RUNS, named) || namesProtectedFile(path, roots) || walksIn(path) || /^~[^/]+\/(?:.*\/)?\.\.(?:\/|$)/u.test(path)) ||
     changesGit(expanded, (text) => shellCommands(text, true), isGitDir) ||
-    mentionsAbsolute(unmark(expanded, roots), roots)
+    mentionsAbsolute(unmark(expanded, roots), roots) ||
+    leadsIntoPrivate(texts, words, formsOf, roots, places, signs) ||
+    texts.some((text) => leadsThroughLink(text, words))
+  );
+}
+
+/** The part of a Glob pattern before its first wildcard, where the search starts. Null when it steps back (`..`) after one, which could lead anywhere. */
+function globStart(pattern: string): string | null {
+  const parts = pattern.split('/');
+  const at = parts.findIndex((part) => /[*?[{(\\]/u.test(part));
+  if (at === -1) return pattern;
+  if (/(?:^|[/{,(|])\.\.(?:[/},)|]|$)/u.test(parts.slice(at).join('/'))) return null;
+  return parts.slice(0, at).join('/') || (pattern.startsWith('/') ? '/' : '.');
+}
+
+/** A path as given, and without the blanks around it, which the CLI takes off. */
+const spellings = (path: string): string[] => [...new Set([path, path.trim()])];
+
+function callIsProtected(tool: string, gate: ToolTarget, args: Record<string, unknown> | null | undefined, roots: ProtectedRoots, places: PrivatePlaces): boolean {
+  const given = args?.[gate.field];
+  if (gate.kind === 'command') {
+    if (given === undefined) return false;
+    return typeof given !== 'string' || isPrivate(pathForms(roots.cwd), places) || commandIsProtected(given, roots, places);
+  }
+  const value = given === undefined && gate.missingMeansCwd === true ? '.' : given;
+  if (value === undefined) return gate.writes;
+  if (typeof value !== 'string') return true;
+  const pattern = tool === 'Glob' ? args?.pattern : undefined;
+  if (pattern !== undefined && typeof pattern !== 'string') return true;
+  return spellings(value).some((path) => pathIsProtected(path, gate.writes, pattern === undefined ? [] : spellings(pattern).flatMap((one) => writtenOut(one, false)), roots, places));
+}
+
+/** One path a tool was given, and the Glob patterns read from it. */
+function pathIsProtected(path: string, writes: boolean, patterns: readonly string[], roots: ProtectedRoots, places: PrivatePlaces): boolean {
+  const target = targetForms(path, roots);
+  const hidden = (place: Target): boolean => isPrivate(place, places) || isAbovePrivate(place, places);
+  const from = { ...roots, cwd: rawAbsolute(expandTilde(path, roots.home), roots.cwd) };
+  return (
+    hidden(target) ||
+    patterns.map(globStart).some((start) => start === null || hidden(targetForms(start, from))) ||
+    (writes && (isProtected(target, IN_GIT_DIR, roots.roots) || namesProtectedFile(path, roots)))
   );
 }
 
 /**
- * The pre-tool handler. A writer tool (`writes` in the shared table) whose
+ * The pre-tool handler. Any path tool whose target is one of the user's own Claude files, or a folder above
+ * them, is denied, a reader too. A writer tool (`writes` in the shared table) whose
  * target is protected, is named like a protected file, or is not a string, is denied. A command tool whose
  * command mentions a protected path, or is present but not a string, is
  * denied; an absent command has nothing to match.
- * Reads and every tool outside the table pass to the next gate.
+ * Every other read, and every tool outside the table, passes to the next gate.
  */
 export function selfProtectionHook(roots: ProtectedRoots): (payload: PreToolLike) => Promise<void> {
+  const places: PrivatePlaces = {
+    dirs: roots.roots.filter((root) => root.private === true).flatMap((root) => root.forms),
+    homes: pathForms(roots.home).forms.map((form) => (form.endsWith(sep) ? form : form + sep)),
+  };
   return (payload) => {
     const gate = TOOL_TARGET_FIELDS[payload.tool];
     if (gate === undefined) return Promise.resolve();
-    const value = (payload.args as Record<string, unknown> | null | undefined)?.[gate.field];
-    if (gate.kind === 'command') {
-      if (value === undefined) return Promise.resolve();
-      if (typeof value !== 'string' || commandIsProtected(value, roots)) return Promise.reject(new SelfProtectionViolation());
-      return Promise.resolve();
-    }
-    if (!gate.writes) return Promise.resolve();
-    if (typeof value !== 'string' || isProtected(targetForms(value, roots), IN_GIT_DIR, roots.roots) || namesProtectedFile(value, roots)) {
-      return Promise.reject(new SelfProtectionViolation());
-    }
-    return Promise.resolve();
+    const args = payload.args as Record<string, unknown> | null | undefined;
+    // The CLI keeps a `cd` from one command to the next and says where it stands. The project's folder counts as well.
+    const { cwd } = payload;
+    const from = typeof cwd === 'string' && isAbsolute(cwd) && cwd !== roots.cwd ? [roots, { ...roots, cwd }] : [roots];
+    return from.some((base) => callIsProtected(payload.tool, gate, args, base, places)) ? Promise.reject(new SelfProtectionViolation()) : Promise.resolve();
   };
 }

@@ -39,7 +39,7 @@ const RESULT: SdkMessage = {
   usage: { input_tokens: 1, output_tokens: 1 },
 };
 
-const init = (tools: unknown[], agents: unknown[]): SdkMessage => ({ type: 'system', subtype: 'init', session_id: 'sdk-1', tools, agents }) as SdkMessage;
+const init = (tools: unknown[], agents: unknown[], plugins: unknown[] = []): SdkMessage => ({ type: 'system', subtype: 'init', session_id: 'sdk-1', tools, agents, plugins }) as SdkMessage;
 const clean = (): AgentScanResult => ({ admittedNames: new Set(['helper']), refusals: [], filesScanned: 1 });
 
 const dbs: Database.Database[] = [];
@@ -106,11 +106,21 @@ describe('the session records its init check (#232)', () => {
   });
 
   it('a check at both caps (17 long names, a non-string) is stored, not refused by the store', async () => {
-    const long = Array.from({ length: INIT_CHECK_LIST_MAX + 1 }, (_, i) => `Future${i}${'x'.repeat(INIT_CHECK_NAME_MAX * 2)}`);
-    const { session, initRows } = setup([init([...long, 42], ['a‮b'])]);
+    const long = Array.from({ length: INIT_CHECK_LIST_MAX + 1 }, (_, i) => `Future${i}${'x'.repeat(INIT_CHECK_NAME_MAX * 2)}${i}`);
+    const { session, initRows } = setup([init([...long, 42], ['a‮b'], [...long.map((path) => ({ name: 'p', path })), { name: 'p', path: 42 }])]);
     const result = await session.run('hi');
     expect(result.initCheck.unruledToolCount).toBe(INIT_CHECK_LIST_MAX + 2);
+    expect(result.initCheck.foreignPluginCount).toBe(INIT_CHECK_LIST_MAX + 2);
     expect(initRows().map((r) => r.payload)).toEqual([result.initCheck]);
+  });
+
+  it('a plugin alone is stored as found, with its path (ADR-0051)', async () => {
+    const { session, initRows, warnings } = setup([init(['Read'], [], [{ name: 'planted', path: '/h/planted-plugin' }])]);
+    await session.run('hi');
+    expect(initRows().map((r) => r.payload)).toEqual([
+      { state: 'found', unruledTools: [], unknownAgents: [], unruledToolCount: 0, unknownAgentCount: 0, foreignPlugins: ['/h/planted-plugin'], foreignPluginCount: 1 },
+    ]);
+    expect(warnings.filter((w) => w.startsWith('telemetry'))).toEqual([]);
   });
 
   it('a stream that throws after the init message still leaves the row', async () => {

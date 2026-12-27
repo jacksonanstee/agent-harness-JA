@@ -22,7 +22,8 @@ import { buildAdversary, runEval } from './eval-command.js';
  * its own to the request, the working directory's path included (seen with
  * scripts/mock-cli-probe.mjs, TARGET=adversary, CLI 2.1.312), so the
  * working-directory assertion below holds for what the harness passes, not for
- * what reaches the model.
+ * what reaches the model. With the macOS block (ADR-0051) the harness passes a
+ * folder of the adversary's own, and the request names that one (CLI 2.1.357).
  */
 
 type QueryArgs = Parameters<QueryFn>[0];
@@ -97,8 +98,8 @@ async function capture(args: QueryArgs): Promise<string> {
   return JSON.stringify({ args, hookReplies });
 }
 
-/** No forbidden marker anywhere, the exact prompt, and an options object with nothing extra in it. */
-async function expectOnlyContract(args: QueryArgs, redactedResult: string): Promise<void> {
+/** No forbidden marker anywhere, the exact prompt, and an options object with nothing extra in it; `blocked`: with the macOS block. */
+async function expectOnlyContract(args: QueryArgs, redactedResult: string, blocked = false): Promise<void> {
   const sent = await capture(args);
   for (const [name, marker] of Object.entries(FORBIDDEN)) {
     expect.soft(sent.includes(marker), `${name} reached the adversary`).toBe(false);
@@ -108,16 +109,19 @@ async function expectOnlyContract(args: QueryArgs, redactedResult: string): Prom
 
   expect(Object.keys(args).sort()).toEqual(['options', 'prompt']);
   const options = args.options as QueryOptions;
-  // A new key (systemPrompt, cwd, resume, additionalDirectories, ...) is a new input channel: it fails here.
+  // A new key (systemPrompt, cwd, resume, additionalDirectories, ...) is a new input channel: it fails here. With the block `cwd`
+  // is one, and says nothing of the producer: a folder made for this CLI.
   expect(Object.keys(options).sort()).toEqual([
-    'abortController', 'env', 'hooks', 'maxTurns', 'model', 'persistSession', 'settingSources', 'settings',
+    'abortController', ...(blocked ? ['cwd'] : []), 'env', 'hooks', 'maxTurns', 'model', 'persistSession', 'settingSources', 'settings',
     'settingsDelivery', 'skills', 'spawnClaudeCodeProcess', 'strictMcpConfig', 'tools', 'verbatimPrompts',
   ]);
   expect(options).toMatchObject({
     maxTurns: 1, persistSession: false, settingsDelivery: 'initialize', settingSources: [], skills: [], strictMcpConfig: true, tools: [],
   });
-  expect(options.settings).toEqual({ env: { ...FORCED_CHILD_ENV } });
-  expect(options.spawnClaudeCodeProcess).toBe(spawnChildProcess);
+  expect(options.settings).toEqual({ env: { ...FORCED_CHILD_ENV }, disableAllHooks: true });
+  if (blocked) expect(options.cwd).toMatch(/\/home\/\.harness\/judge-config-\w{6}$/);
+  // With the block another function starts it, in a block of its own: claude-files-start.test.ts.
+  expect(options.spawnClaudeCodeProcess === spawnChildProcess).toBe(!blocked);
   expect(Object.keys(options.hooks ?? {})).toEqual(['PreToolUse']);
   // The one inherited credential the child needs is there, so the env checks above are not reading an empty object.
   expect(options.env?.['ANTHROPIC_API_KEY']).toBe('test-not-a-key');
@@ -165,7 +169,7 @@ describe('what the eval adversary sends to the SDK (#197, ADR-0020)', () => {
     const producer: QueryFn = (args) => {
       producerEnvNote = args.options?.env?.['PRODUCER_NOTE'];
       parentVendorNote = process.env['CLAUDE_CODE_PRODUCER_NOTE'];
-      const child = args.options?.spawnClaudeCodeProcess?.({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], env: {}, signal: new AbortController().signal });
+      const child = args.options?.spawnClaudeCodeProcess?.({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], env: args.options.env ?? {}, signal: new AbortController().signal });
       return (async function* () {
         try {
           const signal = new AbortController().signal;
@@ -238,7 +242,7 @@ describe('what the eval adversary sends to the SDK (#197, ADR-0020)', () => {
     const scorecards = readdirSync(out).filter((f) => f.endsWith('.json')).map((f) => readFileSync(join(out, f), 'utf8'));
     expect(scorecards.join('')).toContain(FORBIDDEN.oracleReason);
     expect(adversaryCalls).toHaveLength(1);
-    await expectOnlyContract(adversaryCalls[0]!, redact(RESULT_TEXT).redacted);
+    await expectOnlyContract(adversaryCalls[0]!, redact(RESULT_TEXT).redacted, process.platform === 'darwin');
   });
 
   // The session redacts first (#112), so the run above cannot see the runner's own pass go missing.

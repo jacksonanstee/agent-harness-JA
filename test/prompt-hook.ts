@@ -50,7 +50,7 @@ export function promptHookFirst(query: QueryFn): QueryFn {
       throw new Error('test/prompt-hook.ts: the primary query passed no spawnClaudeCodeProcess, so the session holds no process (#251)');
     }
     // The session under test must have been given `fakeSpawnChild`: the default starts this command for real.
-    const child = spawnChild({ command: 'test/prompt-hook.ts: not a command', args: [], env: {}, signal: new AbortController().signal });
+    const child = spawnChild({ command: 'test/prompt-hook.ts: not a command', args: [], env: args.options?.env ?? {}, signal: new AbortController().signal });
     if (!Object.hasOwn(child, 'signals')) {
       child.on('error', () => undefined);
       throw new Error('test/prompt-hook.ts: the session was not given fakeSpawnChild (deps.spawnChild, the spawnChild seam of main, or the spawnChild of the eval session factory), so a real process was started (#251)');

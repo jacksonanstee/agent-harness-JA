@@ -100,7 +100,56 @@ describe('checkInit: three states', () => {
   });
 });
 
+describe('checkInit: the plugins of a run with no setting source (ADR-0051)', () => {
+  // Entries as CLI 2.1.357 sends them (keyless run, 26/12/2026): its own, and one a file in the config folder named.
+  const BUILT_IN = { name: 'cc-plugin-verbs', path: 'builtin', source: 'cc-plugin-verbs@builtin' };
+  const PLANTED = { name: 'planted', path: '/h/planted-plugin', source: 'planted@inline', version: '0.1.0' };
+  const withPlugins = (plugins: unknown): Record<string, unknown> => ({ ...init(['Read']), plugins });
+  const CLEAN = { state: 'clean', unruledTools: [], unknownAgents: [], unruledToolCount: 0, unknownAgentCount: 0 };
+
+  it('finds each one that is not built in, once, by its path', () => {
+    const found = checkInit(withPlugins([PLANTED, BUILT_IN, PLANTED]), admitted, []);
+    expect(found).toEqual({ ...CLEAN, state: 'found', foreignPlugins: ['/h/planted-plugin'], foreignPluginCount: 1 });
+  });
+
+  it('tells two apart that lie deep in the same folder, by the end of their paths', () => {
+    const cache = '/Users/jess/.harness/claude-config/plugins/cache/some-market-place';
+    const found = checkInit(withPlugins(['first', 'second'].map((name) => ({ name, path: `${cache}/${name}/1.0.0` }))), admitted, []);
+    expect([found.foreignPluginCount, found.foreignPlugins?.map((path) => path.slice(-13))]).toEqual([2, ['e/first/1.0.0', '/second/1.0.0']]);
+  });
+
+  it.each([
+    ['only built-in ones', [BUILT_IN], []],
+    ['no plugin list in the message', undefined, []],
+    ['a setting source, which may bring some', [BUILT_IN, PLANTED], ['project']],
+  ] as const)('is clean with %s, and says nothing of plugins', (_label, plugins, sources) => {
+    expect(checkInit(withPlugins(plugins), admitted, sources)).toEqual(CLEAN);
+  });
+
+  it.each([
+    ['no path', { name: 'p' }],
+    ['a path that is not a string', { name: 'p', path: 7 }],
+    ['a name in place of an entry', 'builtin'],
+    ['null', null],
+  ])('an entry with %s counts: it cannot be shown to be built in', (_label, entry) => {
+    expect(checkInit(withPlugins([BUILT_IN, entry]), admitted, [])).toMatchObject({ state: 'found', foreignPlugins: ['(non-string)'], foreignPluginCount: 1 });
+  });
+
+  it('cleans each path and caps the list, not the count', () => {
+    const many = Array.from({ length: INIT_CHECK_LIST_MAX + 3 }, (_, i) => ({ name: 'p', path: `/p${i}\u001b[2J` }));
+    const found = checkInit(withPlugins(many), admitted, []);
+    expect(found.foreignPlugins).toHaveLength(INIT_CHECK_LIST_MAX);
+    expect(found.foreignPlugins?.[0]).toBe('/p0 [2J');
+    expect(found.foreignPluginCount).toBe(INIT_CHECK_LIST_MAX + 3);
+  });
+});
+
 describe('initCheckWarning', () => {
+  it('names the plugins a run with no setting source got', () => {
+    const line = initCheckWarning({ state: 'found', unruledTools: [], unknownAgents: [], unruledToolCount: 0, unknownAgentCount: 0, foreignPlugins: ['/h/a', '/h/b'], foreignPluginCount: 3 });
+    expect(line).toBe('init check: plugins, though this run has no setting source to bring them (disableAllHooks is set): /h/a, /h/b and 1 more (#229)');
+  });
+
   it('is null when clean', () => {
     expect(initCheckWarning({ state: 'clean', unruledTools: [], unknownAgents: [], unruledToolCount: 0, unknownAgentCount: 0 })).toBeNull();
   });

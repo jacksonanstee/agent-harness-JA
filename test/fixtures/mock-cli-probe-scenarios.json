@@ -862,7 +862,8 @@
       "ln",
       "tar",
       "git",
-      "printenv"
+      "printenv",
+      "./hot.sh"
      ]
     }
    }
@@ -929,7 +930,8 @@
       "ln",
       "tar",
       "git",
-      "printenv"
+      "printenv",
+      "./hot.sh"
      ]
     }
    }
@@ -1608,7 +1610,8 @@
       "ln",
       "tar",
       "git",
-      "printenv"
+      "printenv",
+      "./hot.sh"
      ]
     }
    }
@@ -1665,7 +1668,8 @@
       "ln",
       "tar",
       "git",
-      "printenv"
+      "printenv",
+      "./hot.sh"
      ]
     }
    }
@@ -1789,7 +1793,8 @@
       "ln",
       "tar",
       "git",
-      "printenv"
+      "printenv",
+      "./hot.sh"
      ]
     }
    }
@@ -1856,7 +1861,8 @@
       "ln",
       "tar",
       "git",
-      "printenv"
+      "printenv",
+      "./hot.sh"
      ]
     }
    }

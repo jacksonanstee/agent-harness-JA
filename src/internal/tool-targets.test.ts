@@ -90,6 +90,22 @@ describe('canonicalizePath', () => {
     expect(canonicalizePath('/SAFE/X.txt', false)).toBe('/SAFE/X.txt');
   });
 
+  it('folds the letters such a disk reads as others, and no more', () => {
+    for (const [path, same] of [['/x/\u017fettings', '/x/settings'], ['/stra\u00dfe', '/strasse'], ['/\ufb01le', '/file'], ['/\u1e9e', '/ss']] as const) {
+      expect(canonicalizePath(path, true)).toBe(same);
+      expect(canonicalizePath(path, false)).toBe(path);
+    }
+    expect(canonicalizePath('/\u0131', true)).toBe('/\u0131'); // a dotless i is another letter there too
+    expect(canonicalizePath('/I', true)).toBe('/i');
+  });
+
+  it.skipIf(process.platform !== 'darwin')('gives a path by way of the data volume its short name', () => {
+    expect(canonicalizePath('/System/Volumes/Data/Users/x', true)).toBe('/users/x');
+    expect(canonicalizePath('/System/Volumes/Data', true)).toBe('/');
+    expect(canonicalizePath('/System/Volumes/Database', true)).toBe('/system/volumes/database');
+    expect(canonicalizePath('/System/Volumes/Data/Users/x', false)).toBe('/System/Volumes/Data/Users/x');
+  });
+
   it('defaults to the platform behaviour', () => {
     const expected = process.platform === 'darwin' || process.platform === 'win32';
     expect(canonicalizePath('/A', undefined) === '/a').toBe(expected);

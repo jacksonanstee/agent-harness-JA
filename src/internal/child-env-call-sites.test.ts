@@ -33,11 +33,18 @@ const REFERENCE = /[\w$\])]\s*\??\.\s*query\b(?!\s*(?:<[^>()]*>)?\()|\[\s*['"`]q
 const SDK_MENTION = /claude-agent-sdk/gu;
 // The primary session passes `buildChildEnv`; a tool-less child passes the allowlist builder (#251, #261).
 const WIRED_ENV = /\benv: buildChildEnv\(process\.env\)/u;
-const WIRED_TOOLLESS_ENV = /\benv: buildToollessChildEnv\(process\.env\)/u;
-// #244: the review-catch reviewer has read-only tools and runs no command, so it takes the allowlist too.
+// ADR-0051: the judge and the adversary run beside a session whose agent can write the shared config folder and the project, so
+// they pass on the folder made for them, as config and as working folder, and the block round their CLI.
+const WIRED_NO_TOOLS_ENV = /\benv: buildToollessChildEnv\(process\.env, cli\?\.dir\)/u;
+const WIRED_NO_TOOLS_CWD = /\.\.\.\(cli === undefined \? \{\} : \{ cwd: cli\.dir \}\)/u;
+// #244: the review-catch reviewer has read-only tools and runs no command, so it takes the allowlist too. No session runs beside it.
+const WIRED_REVIEWER_ENV = /\benv: buildToollessChildEnv\(process\.env\)/u;
 const TOOLLESS = /\btools: (?:\[\]|\[\.\.\.REVIEW_TOOLS\])/u;
 const NO_TOOLS = /\btools: \[\]/u;
-const WIRED_SETTINGS = /\bsettings: buildChildSettings\(\)/u;
+// ADR-0051: only the primary child has tools, so only it is told which of the user's Claude files its tools must leave alone.
+// Only it can have setting sources, and without one the settings turn hook commands and plug-ins off, so it passes them on.
+const WIRED_SETTINGS = /\bsettings: buildChildSettings\(claudeFilesDenyRules\(claudeFiles\), isolation\.settingSources\)/u;
+const WIRED_TOOLLESS_SETTINGS = /\bsettings: buildChildSettings\(\)/u;
 // Every child is sent its prompt verbatim: the literal, so no variable can turn it off at one call site.
 const WIRED_VERBATIM = /\bverbatimPrompts: true\s*(?:[,}]|$)/u;
 // The forced table goes over stdin, not on a command line other users can read, and the SDK ends the session if the
@@ -46,9 +53,9 @@ const WIRED_DELIVERY = /\bsettingsDelivery: 'initialize'\s*(?:[,}]|$)/u;
 // A pre-tool hook that throws must block the call: the SDK's default lets it go ahead (ADR-0050).
 const WIRED_ON_FAILURE = /\bPreToolUse: \[\{ hooks: \[\w+\], onFailure: 'block' \}\]/u;
 // #251: the harness starts every child itself. The primary session passes its run's owner, which keeps the
-// process so a missed canary can kill it; a tool-less child passes the spawn function as it is.
+// process so a missed canary can kill it; a tool-less child passes the one it was given, or the spawn function as it is.
 const WIRED_SPAWN = /\bspawnClaudeCodeProcess: childOwner\.spawn\b/u;
-const WIRED_TOOLLESS_SPAWN = /\bspawnClaudeCodeProcess: spawnChildProcess\b/u;
+const WIRED_TOOLLESS_SPAWN = /\bspawnClaudeCodeProcess: cli\?\.spawn \?\? spawnChildProcess\b/u;
 
 /** Block comments and line comments out (a `//` inside a URL or a string keeps its line). */
 function stripComments(text: string): string {
@@ -86,10 +93,12 @@ function scan(text: string): Found {
     const args = argumentText(clean, match.index + match[0].length);
     calls[callee] = (calls[callee] ?? 0) + 1;
     // A call that passes `tools: []` must use the allowlist builder, and a call that does not must not.
-    const env = TOOLLESS.test(args) ? WIRED_TOOLLESS_ENV : WIRED_ENV;
+    const env = NO_TOOLS.test(args) ? WIRED_NO_TOOLS_ENV : TOOLLESS.test(args) ? WIRED_REVIEWER_ENV : WIRED_ENV;
+    const settings = TOOLLESS.test(args) ? WIRED_TOOLLESS_SETTINGS : WIRED_SETTINGS;
     // The reviewer can run for minutes, so the command holds its process and can kill it.
     const spawn = NO_TOOLS.test(args) ? WIRED_TOOLLESS_SPAWN : WIRED_SPAWN;
-    if (env.test(args) && WIRED_SETTINGS.test(args) && WIRED_VERBATIM.test(args) && WIRED_DELIVERY.test(args) && WIRED_ON_FAILURE.test(args) && spawn.test(args)) wired[callee] = (wired[callee] ?? 0) + 1;
+    const cwd = !NO_TOOLS.test(args) || WIRED_NO_TOOLS_CWD.test(args);
+    if (cwd && env.test(args) && settings.test(args) && WIRED_VERBATIM.test(args) && WIRED_DELIVERY.test(args) && WIRED_ON_FAILURE.test(args) && spawn.test(args)) wired[callee] = (wired[callee] ?? 0) + 1;
   }
   return { calls, wired, references: (clean.match(REFERENCE) ?? []).length, sdkMentions: (clean.match(SDK_MENTION) ?? []).length };
 }
@@ -220,8 +229,8 @@ describe('every SDK query call site is wired to the forced child environment, or
   });
 
   it('wiring is judged per call: one wired call does not cover an unwired one in the same file', () => {
-    const P = "env: buildChildEnv(process.env), settings: buildChildSettings(), settingsDelivery: 'initialize', verbatimPrompts: true, hooks: { PreToolUse: [{ hooks: [h], onFailure: 'block' }] }, spawnClaudeCodeProcess: childOwner.spawn";
-    const T = "tools: [], env: buildToollessChildEnv(process.env), settings: buildChildSettings(), settingsDelivery: 'initialize', verbatimPrompts: true, hooks: { PreToolUse: [{ hooks: [h], onFailure: 'block' }] }, spawnClaudeCodeProcess: spawnChildProcess";
+    const P = "env: buildChildEnv(process.env), settings: buildChildSettings(claudeFilesDenyRules(claudeFiles), isolation.settingSources), settingsDelivery: 'initialize', verbatimPrompts: true, hooks: { PreToolUse: [{ hooks: [h], onFailure: 'block' }] }, spawnClaudeCodeProcess: childOwner.spawn";
+    const T = "tools: [], env: buildToollessChildEnv(process.env, cli?.dir), ...(cli === undefined ? {} : { cwd: cli.dir }), settings: buildChildSettings(), settingsDelivery: 'initialize', verbatimPrompts: true, hooks: { PreToolUse: [{ hooks: [h], onFailure: 'block' }] }, spawnClaudeCodeProcess: cli?.spawn ?? spawnChildProcess";
     const two = scan(`query({ ${P} });\nquery({ prompt });`);
     expect(two.calls).toEqual({ query: 2 });
     expect(two.wired).toEqual({ query: 1 });
@@ -241,11 +250,45 @@ describe('every SDK query call site is wired to the forced child environment, or
     // #251: the builder must match the child. A tool-less call on the primary builder is not wired, nor the reverse.
     expect(scan(`query({ ${T.replace('buildToollessChildEnv', 'buildChildEnv')} });`).wired).toEqual({});
     expect(scan(`query({ ${P.replace('buildChildEnv', 'buildToollessChildEnv')} });`).wired).toEqual({});
+    // ADR-0051: so must the settings. A primary call without the deny rules, or without its setting sources, is not wired.
+    expect(scan(`query({ ${P.replace('claudeFilesDenyRules(claudeFiles)', '')} });`).wired).toEqual({});
+    expect(scan(`query({ ${P.replace(', isolation.settingSources', '')} });`).wired).toEqual({});
+    expect(scan(`query({ ${T.replace('buildChildSettings()', 'buildChildSettings(claudeFilesDenyRules(claudeFiles))')} });`).wired).toEqual({});
     // The spawn must match the child too: the primary session passes the owner that keeps the process.
     expect(scan(`query({ ${P.replace('childOwner.spawn', 'spawnChildProcess')} });`).wired).toEqual({});
     expect(scan(`query({ ${T.replace('spawnChildProcess', 'childOwner.spawn')} });`).wired).toEqual({});
+    // ADR-0051: nor is a call without tools that leaves out its own folder or its block, or a reviewer that names a folder.
+    const R = T.replace('tools: []', 'tools: [...REVIEW_TOOLS]').replace(', cli?.dir), ...(cli === undefined ? {} : { cwd: cli.dir })', ')').replace('cli?.spawn ?? spawnChildProcess', 'childOwner.spawn');
+    expect(scan(`query({ ${R} });`).wired).toEqual({ query: 1 });
+    expect(scan(`query({ ${T.replace(', cli?.dir)', ')')} });`).wired).toEqual({});
+    expect(scan(`query({ ${T.replace('cli?.spawn ?? ', '')} });`).wired).toEqual({});
+    expect(scan(`query({ ${R.replace('(process.env)', '(process.env, cli?.dir)')} });`).wired).toEqual({});
     // A call site that hands a builder a forced table of its own is not wired: that parameter is a test seam.
     expect(scan(`query({ ${P.replace('(process.env)', '(process.env, {})')} });`).wired).toEqual({});
-    expect(scan(`query({ ${T.replace('(process.env)', '(process.env, {})')} });`).wired).toEqual({});
+    expect(scan(`query({ ${T.replace('(process.env, cli?.dir)', '(process.env, cli?.dir, {})')} });`).wired).toEqual({});
+  });
+});
+
+// ADR-0051: what the block around the CLI adds to the rules above.
+describe('the block around the CLI: its one user, and its one open exception to the forced environment', () => {
+  const src = sourceFiles().filter((file) => file.startsWith('src/')).sort();
+  const textOf = (file: string): string => stripComments(readFileSync(join(ROOT, file), 'utf8'));
+  const naming = (name: RegExp): string[] => src.filter((file) => name.test(textOf(file)));
+
+  it('only the session puts it around a spawn function, in the one place where it picks one', () => {
+    expect(naming(/\bblockedSpawn\b/u)).toEqual(['src/session/blocked-spawn.ts', 'src/session/session.ts']);
+    const session = textOf('src/session/session.ts');
+    expect(session.match(/\bblockedSpawn\(/gu)).toHaveLength(1);
+    expect(session.match(/\bdeps\.spawnChild\b/gu)).toHaveLength(1);
+    // The judge's CLI and the adversary's get theirs through this one, each where its own block is checked first.
+    expect(naming(/\btoollessCli\(/u)).toEqual(['src/cli/claude-files-start.ts', 'src/session/blocked-spawn.ts', 'src/session/session.ts']);
+  });
+
+  // The one variable of a child that comes from neither builder: they strip it. In `process.env` the block would take it
+  // for the user's own folder and close it.
+  it('CLAUDE_CODE_TMPDIR is set for a child in the block and nowhere else', () => {
+    expect(naming(/CLAUDE_CODE_TMPDIR/u)).toEqual(['src/security/claude-files-block.ts', 'src/session/blocked-spawn.ts']);
+    expect(textOf('src/session/blocked-spawn.ts').match(/.*CLAUDE_CODE_TMPDIR.*/gu)?.map((line) => line.trim())).toEqual(['CLAUDE_CODE_TMPDIR: tmp,']);
+    expect(textOf('src/security/claude-files-block.ts')).not.toMatch(/CLAUDE_CODE_TMPDIR\W*=(?!=)/u);
   });
 });

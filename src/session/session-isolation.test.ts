@@ -196,6 +196,10 @@ describe('createSession turns the bundled CLI\'s background tasks off (#250, ADR
     await createSession(makeDeps(fake), { skillsDir: null, settingSources: [...sources] }).run('p');
     expect(fake.captured[0]?.options?.settings).toEqual({
       env: { [BACKGROUND_TASKS_SWITCH]: '1', [CRON_SWITCH]: '1', [ATTACHMENTS_SWITCH]: '1', [AUTO_MEMORY_SWITCH]: '1', [GIT_INSTRUCTIONS_SWITCH]: '1', [BARE_MODE_SWITCH]: '0', [FULL_CONTEXT_STOP_SWITCH]: '1', [DETAILED_TRACING_SWITCH]: '0', [REQUEST_LOG_SWITCH]: '0' },
+      // ADR-0051: what is in this one is checked in claude-files-rules.test.ts.
+      permissions: { deny: expect.any(Array) as unknown },
+      // No hook command and no plug-in runs in a child that has no setting source.
+      ...(sources.length === 0 ? { disableAllHooks: true } : {}),
     });
   });
 

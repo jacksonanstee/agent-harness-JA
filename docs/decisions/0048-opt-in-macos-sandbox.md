@@ -37,7 +37,7 @@ To repeat rows 1 to 4: the `hot-os-sandbox-*` scenarios in `scripts/mock-cli-pro
 ## Limits
 
 - It covers Bash only. Write, Edit, MCP servers and hooks run outside it.
-- It does not limit what a command can read.
+- It does not limit what a command can read. *Amended 25/12/2026 (ADR-0051): except the user's own Claude files, which are now in `filesystem.deny` and `credentials.files`. `--os-sandbox` stays off by default, and turns off the block around the CLI that `run` and `eval` otherwise use on macOS.*
 - `CLAUDE.md` in the working directory stays writable. So does `/tmp/claude-<uid>`, which other Claude Code sessions share.
 - `Edit(...)` and `WebFetch(domain:...)` allow rules in inherited settings can open more paths and hosts.
 - `git clone`, `git init` and package installs that download fail.

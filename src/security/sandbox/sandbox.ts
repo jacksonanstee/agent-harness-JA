@@ -6,9 +6,11 @@ import {
   TOOL_TARGET_FIELDS,
 } from '../../internal/tool-targets.js';
 import type { PreToolLike } from '../pre-tool-like.js';
-import { firstShellWord, trimBlanks } from '../shell-words.js';
+import { EXEC_WRAPPER_BINARIES, firstShellWord, SHELL_BUILTIN_COMMANDS, SHELL_RUNNER_BINARIES, trimBlanks } from '../shell-words.js';
 import { argvDenial } from './argv-rules.js';
 import type { Sandbox, SandboxAllowlist, SandboxConfig } from './types.js';
+
+export { EXEC_WRAPPER_BINARIES, SHELL_BUILTIN_COMMANDS, SHELL_RUNNER_BINARIES } from '../shell-words.js';
 
 /**
  * Thrown by sandboxHook to deny a tool call. Own class, NOT the hook
@@ -101,53 +103,6 @@ export function hasShellRewriteCharacter(word: string): boolean {
 export function describeShellRewriteCharacters(): string {
   return SHELL_REWRITE_CHARACTERS.map((ch) => (ch === '\0' ? 'NUL' : ch)).join(' ');
 }
-
-/**
- * Binaries that defeat first-token enforcement by construction: allowing a
- * shell or a run-anything wrapper makes argv[0] analysis meaningless, so
- * these are DENIED even when an allowlist names them (review escalation —
- * the previous warn-only stance was security theater for a bypass class the
- * ADR itself names). Compared by POSIX basename, so `/bin/sh` is caught too
- * (Windows-style `\` paths are already denied by the metacharacter check).
- * Scope: shells and generic exec wrappers only — language interpreters
- * (`node -e`, `python -c`) remain a documented, admin-gated non-goal
- * (ADR-0015 §3), NOT covered here.
- */
-export const SHELL_RUNNER_BINARIES: readonly string[] = [
-  'sh', 'bash', 'zsh', 'dash', 'ksh', 'csh', 'fish', 'env', 'xargs',
-];
-
-/**
- * argv-passthrough wrappers: they exec their trailing argv as a subprocess
- * exactly like `env`, so an allowlisted `sudo`/`timeout`/etc. lets the real
- * program run behind an argv[0] the gate approves of (2026-07-14 audit V10).
- * Blocked on the same terms as the shell runners. A blocklist is inherently
- * non-exhaustive — the allowlist is the primary boundary and this is
- * defence-in-depth over it (residual R-13). Grouped by family so a sibling of
- * a listed wrapper is not accidentally omitted; add newly-learned wrappers to
- * the matching group.
- */
-export const EXEC_WRAPPER_BINARIES: readonly string[] = [
-  'sudo', 'doas', 'su', 'runuser', 'pkexec', // privilege / user switch
-  'timeout', 'nohup', 'setsid', 'time', // run-and-supervise
-  'nice', 'ionice', 'taskset', 'chrt', // scheduler wrappers
-  'chroot', 'unshare', 'nsenter', // namespace / root change
-  'stdbuf', 'flock', // stream / lock wrappers
-];
-
-/**
- * Shell builtins that run a program or evaluate a string: `exec /bin/sh`,
- * `eval`, `command exec ...`, `builtin exec ...`, `source` and `.` defeat
- * first-token enforcement exactly as a shell does, but they have no binary
- * basename for the runner list to key on, so they get their own set (issue
- * #133). Blocked on the same terms: denied at the gate and warned at load.
- * `builtin` and `command` are themselves listed, so a chain such as
- * `builtin exec x` dies on its first token. Residual R-13 still applies to
- * builtins nobody has enumerated.
- */
-export const SHELL_BUILTIN_COMMANDS: readonly string[] = [
-  'exec', 'eval', 'command', 'builtin', 'source', '.',
-];
 
 // Every basename that ends the allowlist's authority over argv[0]. Typed
 // ReadonlySet via `as` (a safe upcast) rather than a `: ReadonlySet` annotation

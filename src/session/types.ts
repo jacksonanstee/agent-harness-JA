@@ -5,7 +5,7 @@ import type { FireResult, HookEvent, HookPayloadMap, HookRuntime } from '../hook
 import type { MemoryStore } from '../memory/index.js';
 import type { LoadResult, SkillError } from '../skills/index.js';
 import type { TelemetryStore } from '../telemetry/index.js';
-import type { AgentScanResult, InitCheck, JudgeCall, RedactResult, RootsSnapshot, ScanResult, SettingsChange, SettingsEnvRefusal, SettingsEnvSource, SettingSource } from '../security/index.js';
+import type { AgentScanResult, ClaudeFiles, InitCheck, JudgeCallResult, RedactResult, RootsSnapshot, ScanResult, SettingsChange, SettingsEnvRefusal, SettingsEnvSource, SettingSource } from '../security/index.js';
 
 /**
  * Minimal structural view of the Claude Agent SDK surface the session uses.
@@ -162,6 +162,8 @@ export interface SdkPreToolUseInput {
   tool_input: unknown;
   tool_use_id?: string;
   session_id?: string;
+  /** The CLI's working folder at the call. */
+  cwd?: string;
 }
 
 export interface SdkPostToolUseInput {
@@ -240,6 +242,14 @@ export interface SdkSpawnedProcess {
 
 /** A function that starts the bundled CLI: the SDK's `spawnClaudeCodeProcess`. */
 export type SpawnChildFn = (options: SdkSpawnOptions) => SdkSpawnedProcess;
+
+/** How to start a CLI without tools, the judge's or the eval adversary's, beside a session whose agent can write `claudeFiles.own` (ADR-0051). */
+export interface ToollessCli {
+  /** Its config folder and its working folder. */
+  readonly dir: string;
+  /** Starts it: with `claudeFilesBlock`, in a block of its own. */
+  readonly spawn: SpawnChildFn;
+}
 
 /** A prompt hook as the SDK calls it: the input, no tool-use id, and the hook's abort signal. */
 export type SdkUserPromptSubmitCallback = (
@@ -419,7 +429,9 @@ export type SdkSandbox = {
   failIfUnavailable: boolean;
   autoAllowBashIfSandboxed: boolean;
   allowUnsandboxedCommands: boolean;
-  filesystem: { disabled: boolean; denyWrite: string[] };
+  allowAppleEvents: boolean;
+  filesystem: { disabled: boolean; denyWrite: string[]; deny: string[] };
+  credentials: { preset: 'standard'; files: { path: string; mode: 'deny' }[] };
   network: { strictAllowlist: boolean };
 };
 
@@ -451,7 +463,7 @@ export interface QueryOptions {
    * else `DEFAULT_MAX_BUDGET_USD`); the judge and the eval adversary pass none.
    */
   maxBudgetUsd?: number;
-  /** The child's working directory (#244). Only the review-catch reviewer passes one; the session inherits the process's. */
+  /** The child's working directory (#244). The review-catch reviewer passes one, and so does a `ToollessCli`; the session inherits the process's. */
   cwd?: string;
   /** How hard the model thinks (#244). Only the review-catch reviewer passes one. */
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -468,14 +480,16 @@ export interface QueryOptions {
   env?: Record<string, string | undefined>;
   /**
    * Flag settings for the child, the SDK's `Options.settings` (issue #250).
-   * The primary query passes `buildChildSettings()`: an `env` block repeating
-   * the forced table. Its value won over the user, project and local
+   * The primary query passes `buildChildSettings(claudeFilesDenyRules(files), sources)`:
+   * the CLI's own deny rules for the user's Claude files (ADR-0051), and an
+   * `env` block repeating the forced table. That table's value won over the user, project and local
    * settings files and the global config file (observed); that it is applied
    * later is inferred from that. The judge and the eval adversary pass the
    * same table (issues #254, #255). Since #251 the table also holds the CLI's
-   * bare mode off.
+   * bare mode off. `disableAllHooks` is `true` in every child with no setting source: no hook command
+   * and no plug-in runs in it; the callbacks in `hooks` still do.
    */
-  settings?: { env: Record<string, string> };
+  settings?: { env: Record<string, string>; permissions?: { deny: string[] }; disableAllHooks?: boolean };
   /**
    * How `settings` (and `sandbox`, which the SDK merges into it) reach the CLI
    * (ADR-0050). Every child passes `'initialize'`: over stdin, off the command
@@ -484,6 +498,8 @@ export interface QueryOptions {
   settingsDelivery?: 'initialize';
   /** The CLI's operating-system sandbox for Bash (issue #271, ADR-0048). Only the primary query passes one, and only when `SessionConfig.osSandbox` is set. */
   sandbox?: SdkSandbox;
+  /** Beside `sandbox`, from `buildOsSandbox` (ADR-0051): only the CLI's managed settings may then take a command out of the sandbox, or reopen a path. */
+  managedSettings?: { sandbox: { allowManagedExcludedCommandsOnly: boolean; filesystem: { allowManagedReadPathsOnly: boolean } } };
   /**
    * The SDK's cancellation channel (issue #96 PR-B1, spec D4). `buildJudge`
    * always passes one, linked to the scanner's per-call signal; since #187
@@ -771,10 +787,36 @@ export interface SessionConfig {
   /**
    * Runs the CLI's Bash calls in its operating-system sandbox (issue #271,
    * ADR-0048). macOS only: `createSession` throws elsewhere. `denyWrite` lists
-   * paths no command may write, on top of the CLI's own list. A settings file
+   * paths no command may write, on top of the CLI's own list. No command may
+   * read or write `claudeFiles` either (ADR-0051). A settings file
    * the CLI would load that has a `sandbox` key then refuses the run.
    */
   osSandbox?: { denyWrite: readonly string[] };
+  /**
+   * The user's own Claude files (ADR-0051): the CLI's own deny rules, `osSandbox` and `claudeFilesBlock` close them to the
+   * agent. Default, from `operatorClaudeFiles`: `~/.claude`, `~/.claude.json` and its copies, the macOS Keychains, Claude's app
+   * data and logs, the folder `CLAUDE_CONFIG_DIR` names, and what links in these lead to. Read when `run()` starts; with the block, once, by `createSession`.
+   */
+  claudeFiles?: SessionClaudeFiles;
+  /**
+   * Starts the whole CLI, and so every program the agent runs, in a macOS sandbox that cannot read or change those files
+   * (ADR-0051). `createSession` throws where it could not hold: off macOS, with `osSandbox`, with the `user` settings
+   * source, with a child config folder or a working folder among those files, with a judge and no `claudeFiles.judge`,
+   * where macOS does not start it, or when the child's temporary folder, `/private/tmp/agent-harness-<uid>`, is there but
+   * not private to the user. The judge's CLI starts in a block of its own, which closes `claudeFiles.own` to it as well.
+   */
+  claudeFilesBlock?: boolean;
+}
+
+/** The files a session keeps from its agent (ADR-0051), and where the CLI of its judge keeps its own. */
+export interface SessionClaudeFiles extends ClaudeFiles {
+  /**
+   * The folder of the judge's CLI, for its config and to work in: a new, empty one with mode 0700 that is also one of
+   * `folders`. Nothing is scanned before that CLI starts, and a program the agent runs can write `own`, the project and the
+   * folders on PATH; so of PATH it gets the system's own folders only, and its login must come from the environment. Absent,
+   * it shares `own`, the working folder and PATH.
+   */
+  readonly judge?: string;
 }
 
 export interface DeniedToolCall {
@@ -886,7 +928,8 @@ export interface SessionResult {
    * The run-time check of the SDK's init message (#229, ADR-0046): `not-run`
    * when no init message with tool and agent lists arrived, `clean`, or `found`
    * with the unruled tools and the agents no scanned file or bundled definition
-   * names (both still refused). Names are cleaned and bounded.
+   * names (both still refused), and in a run with no setting source the plugins
+   * that are not the CLI's own (ADR-0051). Names are cleaned and bounded.
    */
   initCheck: InitCheck;
   memoryEntryId: string | null;
@@ -984,8 +1027,11 @@ export interface OutputAnnotation {
 
 /** The session's judge seam (issue #96 PR-B1, R1): the call, not a scanner, so the cap can live per `run()`. */
 export interface SessionJudge {
-  /** One judge completion; `buildJudge(query, JUDGE_MODEL)` builds the measured one. */
-  call: JudgeCall;
+  /**
+   * One judge completion; `buildJudge(query, JUDGE_MODEL)` builds the measured one. `cli` is there when `claudeFiles.judge`
+   * is: a call that starts a CLI must start it with that function and in that folder.
+   */
+  call: (text: string, signal?: AbortSignal, cli?: ToollessCli) => Promise<JudgeCallResult>;
   /** Model calls attempted per `run()`: an integer from 1 to `MAX_JUDGE_CALLS_PER_RUN` (1000). */
   maxCallsPerRun: number;
   /**

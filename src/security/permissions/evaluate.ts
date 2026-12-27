@@ -124,7 +124,8 @@ export function canonicalizePathPattern(pattern: string): string {
   if (pattern.endsWith('*')) {
     const prefix = pattern.slice(0, -1);
     const keepSep = prefix.endsWith('/') || prefix.endsWith(sep);
-    return `${canonicalizePath(prefix)}${keepSep ? sep : ''}*`;
+    const base = canonicalizePath(prefix);
+    return `${base}${keepSep && !base.endsWith(sep) ? sep : ''}*`; // the root ends in one already
   }
   return canonicalizePath(pattern);
 }

@@ -1,5 +1,5 @@
 import type * as ChildProcess from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ import type { QueryFn, QueryOptions, SdkMessage } from '../session/index.js';
 
 const START = '[harness] os sandbox: on for Bash (macOS); writes limited to the working directory and temp, network off';
 
-// CI has no macOS, so no test here starts a real sandbox: `starts` stands in for that check, which
+// CI has no macOS, so only the last test here starts a real sandbox: `starts` stands in for that check, which
 // src/internal/os-sandbox.test.ts covers.
 const starts = vi.hoisted(() => ({ ok: true }));
 vi.mock('node:child_process', async (original) => {
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 async function drive(command: 'run' | 'eval', opts: { flag: boolean; platform?: NodeJS.Platform; claudeSettings?: unknown }) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cli-os-sandbox-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cli-OS-sandbox-')));
   tmp.push(root);
   const home = join(root, 'home');
   mkdirSync(join(home, '.harness'), { recursive: true });
@@ -98,7 +98,7 @@ describe.each(['run', 'eval'] as const)('%s --os-sandbox (#271)', (command) => {
     // The roots are lower-cased on macOS, so the comparison is too.
     const denied = r.options[0]?.sandbox?.filesystem.denyWrite.map((p) => p.toLowerCase()) ?? [];
     const root = r.root.toLowerCase();
-    expect(denied).toEqual(expect.arrayContaining([`${root}/home/.harness`, `${root}/.harness`, `${root}/home/.claude/settings.json`, `${root}/.claude/settings.json`, `${root}/skills`]));
+    expect(denied).toEqual(expect.arrayContaining([`${root}/home/.claude`, `${root}/home/.harness/claude-config`, `${root}/home/.harness`, `${root}/.harness`, `${root}/home/.claude/settings.json`, `${root}/.claude/settings.json`, `${root}/skills`]));
     expect(r.stderr.split('\n').filter((l) => l === START)).toHaveLength(1);
   });
 
@@ -133,4 +133,20 @@ describe.each(['run', 'eval'] as const)('%s --os-sandbox (#271)', (command) => {
     expect(r.options).toEqual([]);
     expect(r.files).not.toContain('out');
   });
+});
+
+// The CLI gets these paths in lower case on macOS. A sandbox that told letter cases apart would let all of them through.
+it.skipIf(process.platform !== 'darwin')('the paths --os-sandbox denies, in lower case, are closed in the real macOS sandbox', async () => {
+  const { spawnSync } = await vi.importActual<typeof ChildProcess>('node:child_process');
+  const { options, root, home } = await drive('run', { flag: true });
+  const denied = options[0]?.sandbox?.filesystem.denyWrite ?? [];
+  const closed = join(home, '.harness');
+  expect(denied).toContain(closed.toLowerCase());
+  expect(denied).not.toContain(closed);
+  const rule = `(deny file-write* ${denied.map((path) => `(subpath ${JSON.stringify(path)})`).join('')})`;
+  const written = (path: string, profile: string): boolean => {
+    spawnSync('/usr/bin/sandbox-exec', ['-p', `(version 1)(allow default)${profile}`, '/usr/bin/touch', path]);
+    return existsSync(path);
+  };
+  expect([written(join(closed, 'a'), ''), written(join(root, 'b'), rule), written(join(closed, 'c'), rule)]).toEqual([true, true, false]);
 });

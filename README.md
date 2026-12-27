@@ -1,7 +1,7 @@
 # agent-harness-JA
 
 > Most repos show the artefact; this one shows the thinking.
-> A local-first agent harness on the Claude Agent SDK (model routing, security guardrails, adversarial evals) with every non-trivial decision recorded: 50 ADRs, a threat model mapped to the OWASP Agentic Top 10, and a red-team gate on every PR.
+> A local-first agent harness on the Claude Agent SDK (model routing, security guardrails, adversarial evals) with every non-trivial decision recorded: 51 ADRs, a threat model mapped to the OWASP Agentic Top 10, and a red-team gate on every PR.
 
 This repo is **both a working tool and a documented build process.**
 
@@ -20,7 +20,7 @@ A thin, MIT-licensed, local-first harness that wraps the Claude Agent SDK and pr
 | Layer | What it gives you |
 |---|---|
 | **Harness** | Model routing by task shape ([ADR-0024](./docs/decisions/0024-router-model-tiers.md)), skill loading, hooks, local telemetry, memory. **A custom routing table can downgrade `sensitivity: 'high'`**: the router sets no safety floor, by design ([ADR-0007](./docs/decisions/0007-task-descriptor-schema.md)) |
-| **Security** | Prompt-injection scanner on tool results and skill files, secret redaction, permission rules, path and command limits, and an optional LLM judge (off by default). By default a flagged tool result is marked for the model, not withheld; a skill with a high-confidence hit is kept out of the prompt |
+| **Security** | Prompt-injection scanner on tool results and skill files, secret redaction, permission rules, path and command limits, your own Claude files closed to the agent (on macOS to its scripts too, by default), and an optional LLM judge (off by default). By default a flagged tool result is marked for the model, not withheld; a skill with a high-confidence hit is kept out of the prompt |
 | **Evaluation** | Golden-task regression suite, red-team corpus (≥50 cases), two-pass adversarial verification |
 
 ## What this is not
@@ -120,7 +120,7 @@ If you are evaluating this repo as a portfolio piece or code sample, the recomme
 
 1. **[process/00-problem-framing.md](./process/00-problem-framing.md)**: Why this project exists and who it is for.
 2. **[process/01-requirements.md](./process/01-requirements.md)**: Functional and non-functional requirements with traceable IDs.
-3. **[docs/decisions/](./docs/decisions/)**: Fifty ADRs (0001–0050): why each choice was made, what was rejected, and what later turned out wrong.
+3. **[docs/decisions/](./docs/decisions/)**: Fifty-one ADRs (0001–0051): why each choice was made, what was rejected, and what later turned out wrong.
 4. **[docs/architecture.md](./docs/architecture.md)**: System design and module boundaries.
 5. **[docs/security-model.md](./docs/security-model.md)**: Threat model and mitigations.
 6. **[docs/eval-methodology.md](./docs/eval-methodology.md)**: How the harness measures itself: gates vs. reported metrics, regression semantics, case authoring.
@@ -181,8 +181,8 @@ Full diagram and module boundaries in [docs/architecture.md](./docs/architecture
 | Harness layer (router, skills, hooks, telemetry) | Complete (Weeks 1–2) |
 | Security layer (injection, secrets, permissions, sandbox) | Complete (Week 2; hardened Week 4) |
 | Eval layer (golden, red-team gate, adversarial verify) | Complete (Week 3) |
-| ADRs | 0001–0050 |
-| Tests | 6133 at the 2026-12-27 snapshot ([live status: CI](https://github.com/jacksonanstee/agent-harness-JA/actions/workflows/ci.yml)) |
+| ADRs | 0001–0051 |
+| Tests | 7826 at the 2026-12-27 snapshot ([live status: CI](https://github.com/jacksonanstee/agent-harness-JA/actions/workflows/ci.yml)) |
 | Docs polish + blog series | Complete (Week 4) |
 | npm publish (OIDC trusted publishing + provenance, [ADR-0022](./docs/decisions/0022-npm-publish.md)) | Publish path built; nothing published yet |
 
@@ -192,7 +192,7 @@ Shipping plan: [process/05-week-plan.md](./process/05-week-plan.md).
 
 ## Telemetry & privacy
 
-Everything stays on your machine. Sessions and eval runs persist to a local SQLite file (`.harness/telemetry.db`, gitignored); there is no network telemetry, no phone-home, and no external endpoint anywhere in the codebase. Secrets are redacted before the harness retains anything and before assistant text reaches stdout (fail-closed: if redaction errors, a `[REDACTION FAILED]` sentinel is written, never the raw text), and findings store rule IDs and offsets, never secret bytes. Redaction works by pattern, so some key formats and some split keys are missed (R-12 and R-33 in [docs/security-model.md](./docs/security-model.md)). Export is operator-invoked only (`telemetry export` → JSONL). There is currently no retention TTL: delete `.harness/telemetry.db` to erase the harness's own history (a `telemetry purge` subcommand is on the roadmap). The bundled Claude Code CLI also keeps its own transcript of each run under `~/.claude/projects` (or `CLAUDE_CONFIG_DIR`), which the harness does not redact or delete and which can hold raw secrets (R-32 in the same file).
+Everything stays on your machine. Sessions and eval runs persist to a local SQLite file (`.harness/telemetry.db`, gitignored); there is no network telemetry, no phone-home, and no external endpoint anywhere in the codebase. Secrets are redacted before the harness retains anything and before assistant text reaches stdout (fail-closed: if redaction errors, a `[REDACTION FAILED]` sentinel is written, never the raw text), and findings store rule IDs and offsets, never secret bytes. Redaction works by pattern, so some key formats and some split keys are missed (R-12 and R-33 in [docs/security-model.md](./docs/security-model.md)). Export is operator-invoked only (`telemetry export` → JSONL). There is currently no retention TTL: delete `.harness/telemetry.db` to erase the harness's own history (a `telemetry purge` subcommand is on the roadmap). The bundled Claude Code CLI also keeps its own transcript of each run, under `~/.harness/claude-config/projects` (with `user` in `sdk.settingSources`, under `~/.claude/projects` or your `CLAUDE_CONFIG_DIR`), which the harness does not redact or delete and which can hold raw secrets (R-32 in the same file).
 
 Before sharing an export, read [docs/commands.md](./docs/commands.md#telemetry): it covers `telemetry export --scrub-prefix`, `telemetry cost`, and what stays in the rows.
 

@@ -10,6 +10,7 @@ import {
   apiKeyMissingMessage,
   composeSecurity,
   fatalErrorLine,
+  HELP,
   hookRecordToTelemetryInput,
   loadSdkQuery,
   redactedErrorMessage,
@@ -20,6 +21,7 @@ import {
   sanitizeDiagnostic,
   sanitizeForTerminal,
   SettingsLoadError,
+  storeRefused,
   USAGE,
   WARNING_PREFIX,
 } from './cli/shared.js';
@@ -27,8 +29,9 @@ import { childConfigDir } from './internal/child-env.js';
 import { DEFAULT_MAX_TURNS } from './internal/limits.js';
 import { escapeJsonText } from './internal/sanitize.js';
 import { GuardedReadError, refuseAncestorSymlinks, refuseSymlink } from './internal/guarded-read.js';
-import { formatUsd } from './internal/money.js';
 import { OS_SANDBOX_START_LINE, osSandboxRefusal } from './internal/os-sandbox.js';
+import { withClaudeFiles } from './cli/claude-files-start.js';
+import type { ClaudeFilesStart } from './cli/claude-files-start.js';
 import { installSigintHandler } from './cli/interrupt.js';
 import { judgeStartLine, judgeSummaryLines, runJudgeDeps } from './cli/run-judge.js';
 import {
@@ -36,9 +39,10 @@ import {
   formatBudgetStartLine,
   formatCliDeniedWarning,
   formatInterruptedLine,
+  formatModelFacingLines,
   formatRefusalLine,
   formatRunSummaryLine,
-  formatTokenField,
+  formatStopLine,
 } from './cli/run-lines.js';
 import { sdkStartLine } from './cli/run-sdk.js';
 import type { CliSeams, SecurityComposition } from './cli/shared.js';
@@ -60,8 +64,8 @@ import { createHookRuntime } from './hooks/index.js';
 import { createMemoryStore, DEFAULT_DB_PATH } from './memory/index.js';
 import { route, TASK_SENSITIVITIES, TASK_SHAPES } from './router/index.js';
 import type { TaskDescriptor, TaskSensitivity, TaskShape } from './router/index.js';
-import { agentScanFor, ChildNotOwned, CONTEXT_FULL_SUBTYPE, createSession, DEFAULT_DESCRIPTOR, HookCanaryMissed, SettingsChangeDetected, settingsEnvScanFor, settingsWatchFor } from './session/index.js';
-import type { SessionResult } from './session/index.js';
+import { agentScanFor, ChildNotOwned, ClaudeFilesBlockRefused, createSession, DEFAULT_DESCRIPTOR, HookCanaryMissed, SettingsChangeDetected, settingsEnvScanFor, SettingsNotInEffect, settingsWatchFor } from './session/index.js';
+import type { Session, SessionResult } from './session/index.js';
 import {
   AgentDefinitionRefused,
   SettingsEnvRefused,
@@ -102,6 +106,7 @@ export {
   formatModelClaim,
   formatRefusalLine,
   formatRunSummaryLine,
+  formatStopLine,
 } from './cli/run-lines.js';
 
 export interface RunArgs {
@@ -118,6 +123,8 @@ export interface RunArgs {
   maxBudgetUsd?: number;
   /** `--os-sandbox` (#271); key absent when not given. */
   osSandbox?: true;
+  /** `--no-claude-files-block` (ADR-0051); key absent when not given. */
+  noClaudeFilesBlock?: true;
 }
 
 export interface TelemetryExportArgs {
@@ -228,9 +235,9 @@ function parseTelemetryArgs(argv: string[]): ParseResult {
 }
 
 export function parseRunArgs(argv: string[]): ParseResult {
-  // Hand-written if-ladder on purpose, not a parser library: 9 flags,
-  // the value flags in one branch, plus the prompt positional. Revisit at 10 flags
-  // in one parser. Integers go through parseSafeInt (#128), floors per flag;
+  // Hand-written if-ladder on purpose, not a parser library: the value flags share
+  // one branch, plus the prompt positional. Looked at again at 10 flags and kept;
+  // next at 15 in one parser. Integers go through parseSafeInt (#128), floors per flag;
   // the dollar cap through parseUsd (#187).
   const [command, ...rest] = argv;
   if (command !== 'run') {
@@ -249,6 +256,7 @@ export function parseRunArgs(argv: string[]): ParseResult {
   let outputGuess: number | undefined;
   let maxBudgetUsd: number | undefined;
   let osSandbox = false;
+  let noClaudeFilesBlock = false;
 
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
@@ -318,6 +326,8 @@ export function parseRunArgs(argv: string[]): ParseResult {
       i += 1;
     } else if (arg === '--os-sandbox') {
       osSandbox = true;
+    } else if (arg === '--no-claude-files-block') {
+      noClaudeFilesBlock = true;
     } else if (arg.startsWith('--')) {
       return { ok: false, error: `Unknown flag '${arg}'. ${USAGE}` };
     } else if (prompt === null) {
@@ -343,11 +353,13 @@ export function parseRunArgs(argv: string[]): ParseResult {
       ...(outputGuess === undefined ? {} : { outputGuess }),
       ...(maxBudgetUsd === undefined ? {} : { maxBudgetUsd }),
       ...(osSandbox ? { osSandbox } : {}),
+      ...(noClaudeFilesBlock ? { noClaudeFilesBlock } : {}),
     },
   };
 }
 
 function runTelemetryExport(args: TelemetryExportArgs): number {
+  if (storeRefused(args.dbPath)) return 2;
   const db = openTelemetryDatabase({ path: args.dbPath });
   try {
     const store = createTelemetryStore(db);
@@ -445,30 +457,6 @@ function runTelemetryExport(args: TelemetryExportArgs): number {
   }
 }
 
-/**
- * The stderr line naming why a run ended without success (issue #187, D4 and
- * D7), or null for success or no result. A budget stop names the cap and the
- * SDK's own cost figure, which can exceed the cap: the SDK checks it after
- * each turn, and prices some models above list (#212).
- */
-export function formatStopLine(result: Pick<SessionResult, 'resultSubtype' | 'costUsd' | 'maxBudgetUsd'>): string | null {
-  if (result.resultSubtype === null || result.resultSubtype === 'success') return null;
-  if (result.resultSubtype === 'error_max_budget_usd') {
-    const cost = result.costUsd === null ? 'n/a' : formatUsd(result.costUsd);
-    return (
-      `[harness] budget: run stopped at the ${formatUsd(result.maxBudgetUsd)} cap after the turn that crossed it ` +
-      `(SDK-reported cost ${cost}; the cap is checked after each turn, ADR-0041)`
-    );
-  }
-  if (result.resultSubtype === CONTEXT_FULL_SUBTYPE) {
-    return (
-      '[harness] stopped: the context is full, so the run ended before the task was done; ' +
-      `split the task or read less per turn (result=${formatTokenField(result.resultSubtype)})`
-    );
-  }
-  return `[harness] stopped: the run ended without success (result=${formatTokenField(result.resultSubtype)})`;
-}
-
 const EXIT_INTERRUPTED = 130;
 /** 128 plus SIGPIPE's number: what a shell reports for a command stopped because its reader had gone. */
 const EXIT_READER_GONE = 141;
@@ -476,7 +464,7 @@ const HELP_WORDS: readonly (string | undefined)[] = ['--help', '-h', 'help'];
 
 export async function main(argv: string[], seams: CliSeams = {}): Promise<number> {
   if (HELP_WORDS.includes(argv[0])) {
-    process.stdout.write(`${USAGE}\n`);
+    process.stdout.write(`${HELP}\n`);
     return 0;
   }
   if (argv[0] === '--version') {
@@ -533,13 +521,16 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
     return 2;
   }
 
-  const { prompt, skillsDir, dbPath, maxTurns, descriptor, outputGuess, maxBudgetUsd: flagBudget, osSandbox } = parsed.value;
+  const args = parsed.value;
+  const { skillsDir, osSandbox } = args;
 
   const sandboxRefusal = osSandbox === true ? osSandboxRefusal(process.platform) : null;
   if (sandboxRefusal !== null) {
     process.stderr.write(`refusing to run: ${sandboxRefusal}\n`);
     return 2;
   }
+
+  if (storeRefused(args.dbPath)) return 2;
 
   // A malicious clone can commit its skills directory as a symlink whose
   // target escapes the project; load() realpaths the root and scans the
@@ -588,6 +579,14 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
     process.stderr.write(`${WARNING_PREFIX}${sanitizeDiagnostic(warning)}\n`);
   }
 
+  const about = { settingSources: security.sdk.settingSources, home: seams.userDir ?? homedir(), secondCli: security.judge !== null };
+  return withClaudeFiles(args, about, (claudeFiles) => startRun(args, seams, security, claudeFiles));
+}
+
+/** The rest of `run`, once every check that needs no SDK has passed. */
+async function startRun(args: RunArgs, seams: CliSeams, security: SecurityComposition, claudeFiles: ClaudeFilesStart): Promise<number> {
+  const { prompt, skillsDir, dbPath, maxTurns, descriptor, outputGuess, maxBudgetUsd: flagBudget, osSandbox } = args;
+
   const query = await loadSdkQuery(seams.importSdk);
   if (query === null) return 2;
   if (security.judge !== null) process.stderr.write(`${judgeStartLine(security.judge)}\n`);
@@ -625,6 +624,7 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
     dbPath,
     // The same CLAUDE_CONFIG_DIR the child is handed (round 3 of the #254/#255 review).
     claudeConfigDir: childConfigDir(process.env),
+    privateDirs: claudeFiles.files.folders,
   });
   registerSecurityHooks(hooks, security, protectedRoots);
 
@@ -639,7 +639,7 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
   }
   const interrupt = new AbortController();
 
-  const session = createSession(
+  const newSession = (): Session => createSession(
     {
       query,
       hooks,
@@ -660,6 +660,8 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
     },
     {
       settingSources: security.sdk.settingSources,
+      claudeFiles: claudeFiles.files,
+      claudeFilesBlock: claudeFiles.block,
       ...(osSandbox === true ? { osSandbox: { denyWrite: protectedRoots.roots.flatMap((r) => r.forms) } } : {}),
       skillsDir,
       maxTurns,
@@ -691,10 +693,11 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
   const interruptedCode = (): number => (readerGone ? EXIT_READER_GONE : EXIT_INTERRUPTED);
   let result: SessionResult;
   try {
-    result = await session.run(prompt);
+    result = await newSession().run(prompt);
   } catch (error: unknown) {
     // #229: a loadable agent file the harness cannot vouch for refuses the run before the SDK is called.
-    if (error instanceof AgentDefinitionRefused) {
+    // ADR-0051: so does a block that no longer holds.
+    if (error instanceof AgentDefinitionRefused || error instanceof ClaudeFilesBlockRefused) {
       process.stderr.write(`refusing to run: ${sanitizeDiagnostic(error.message)}\n`);
       return 2;
     }
@@ -704,8 +707,9 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
       return 2;
     }
     // #251: the CLI began the turn without running the session's prompt hook, or was not started through
-    // the harness's spawn function; the session stopped the run. (Thrown only when the operator did not interrupt.)
-    if (error instanceof HookCanaryMissed || error instanceof ChildNotOwned) {
+    // the harness's spawn function; the session stopped the run. ADR-0051: or the CLI said it left settings out.
+    // (Thrown only when the operator did not interrupt.)
+    if (error instanceof HookCanaryMissed || error instanceof ChildNotOwned || error instanceof SettingsNotInEffect) {
       process.stderr.write(`run stopped: ${sanitizeDiagnostic(error.message)}\n`);
       return 2;
     }
@@ -744,33 +748,7 @@ export async function main(argv: string[], seams: CliSeams = {}): Promise<number
   const refusalLine = formatRefusalLine(result.refusal, result.stopReason);
   if (refusalLine !== null) process.stderr.write(`${refusalLine}\n`);
 
-  // Issue #84 (D5/U-5) and #145 B2a (spec D5): a one-line summary of the model-facing
-  // controls, and a WARNING line whenever a rewrite did not land clean or a failed
-  // call's output could only be annotated (never rewritten). Counts only — no secret
-  // bytes. `rewrite(s) applied` counts the redaction pass only; an applied withhold
-  // is counted once, under its own word (r2 N3b). The problem clause stays kind-blind.
-  const appliedRewrites = result.outputRewrites.filter((r) => r.outcome === 'applied' && r.kind !== 'withhold').length;
-  const appliedWithholds = result.outputRewrites.filter((r) => r.kind === 'withhold' && r.outcome === 'applied').length;
-  const problemRewrites = result.outputRewrites.filter(
-    (r) =>
-      r.outcome === 'leaked' ||
-      r.outcome === 'unobserved' ||
-      r.outcome === 'unrewritten' ||
-      r.outcome === 'failed-closed',
-  ).length;
-  const failureAnnotations = result.outputAnnotations.filter((a) => a.phase === 'post-tool-failure').length;
-  process.stderr.write(
-    `[harness] model-facing: ${appliedRewrites} rewrite(s) applied, ` +
-      `${result.outputAnnotations.length} injection note(s)` +
-      `${appliedWithholds > 0 ? `, ${appliedWithholds} withhold(s) applied` : ''}\n`,
-  );
-  if (problemRewrites > 0 || failureAnnotations > 0) {
-    process.stderr.write(
-      `${WARNING_PREFIX}model-facing enforcement incomplete: ${problemRewrites} rewrite(s) ` +
-        `leaked/unobserved/unrewritten/failed-closed, ${failureAnnotations} failed-call result(s) ` +
-        `annotated but NOT rewritten (no rewrite channel on a failed call, #84)\n`,
-    );
-  }
+  for (const line of formatModelFacingLines(result)) process.stderr.write(`${line}\n`);
 
   // Issue #96 PR-B1 (spec D7): the judge's own line, after the model-facing one; its spend is not in cost= above.
   if (result.judge !== null) {
@@ -812,6 +790,8 @@ function ignoreClosedPipe(error: NodeJS.ErrnoException): void {
 if (isEntryPoint()) {
   // Before `main`: the error of a first write is raised before its promise settles.
   for (const stream of [process.stdout, process.stderr]) stream.on('error', ignoreClosedPipe);
+  // ADR-0051: without a listener this signal opens node's debugger, through which any program of the user can run code in the harness.
+  process.on('SIGUSR1', () => undefined);
   main(process.argv.slice(2)).then(exitWhenWritten, (error: unknown) => {
     process.stderr.write(`${fatalErrorLine(error, redact)}\n`);
     exitWhenWritten(1);
