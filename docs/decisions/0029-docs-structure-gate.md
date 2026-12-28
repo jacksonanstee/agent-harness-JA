@@ -107,8 +107,8 @@ shipped past a fully green suite rather than from imagination.
 - **Derived constants.** The ADR count is asserted in README in three
   spellings (a range, a bare numeral, a spelled-out word) and all three are
   re-derived from the filesystem (`check-docs.sh`); the test count is
-  re-derived by running the suite (`check-test-count.sh`, in the build job
-  because it needs one). The README test count drifted on 2026-08-04 because
+  re-derived from a run of the suite (`check-test-count.sh`, in the build job
+  because it needs one; since 2026-12-28 CI reads the Test step's saved results). The README test count drifted on 2026-08-04 because
   two branches each measured themselves alone and one merged beside the other.
 
   **⚠️ CORRECTION, and it matters because it is this ADR's own subject.** An

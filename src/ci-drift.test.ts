@@ -29,7 +29,8 @@ const CANONICAL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^npm run lint$/, 'lint'],
   [/^npm run typecheck$/, 'typecheck'],
   [/^npm run build$/, 'build'],
-  [/^npm (?:run )?test$/, 'test'],
+  // The second spelling is CI's; its whole step is pinned below.
+  [/^npm (?:run )?test(?: -- --reporter=default --reporter=github-actions --reporter=json --outputFile\.json="\$RUNNER_TEMP\/vitest\.json")?$/, 'test'],
   [/^(?:npm run redteam|node \.?\/?dist\/cli\.js redteam)$/, 'redteam'],
   [/^(?:npm run check:links|bash scripts\/check-links\.sh)$/, 'check-links'],
   [/^(?:npm run check:docs|bash scripts\/check-docs\.sh)$/, 'check-docs'],
@@ -255,15 +256,30 @@ describe('CI gate sequence (ADR-0022 R6)', () => {
   });
 
   it('runs the derived test-count gate after the suite, so a red suite is reported first', () => {
-    // ⚠️ AN EARLIER VERSION OF THIS COMMENT WAS WRONG and review caught it: it
-    // said ordering this before `test` "would run the suite twice", implying
-    // this order avoids that. It does not. check-test-count.sh always shells
-    // out to a fresh `npx vitest run`, so the suite runs twice either way.
-    // The real reason for the order is failure legibility: `Test` fails first
-    // and names the broken test, rather than this gate failing first with a
-    // message about a count. Removing the second run means consuming the first
-    // one's JSON, which is a larger change than this gate justifies.
+    // `Test` fails first and names the broken test. This gate then reads the
+    // results `Test` saved, so it also cannot come before it.
     expect(indexOfGate('test')).toBeLessThan(indexOfGate('check-testcount'));
+  });
+
+  it('counts from the results the Test step saved, so the suite runs once', () => {
+    // Two full runs took a job past its 15 minutes on 28/12/2026. With one run
+    // left, a filter, an `if:` or a swallowed exit status on either step has no
+    // second run to catch it, so both steps are pinned whole, not by pattern.
+    const stepNamed = (name: string): string | undefined =>
+      stripComments(gatesYaml)
+        .split(/^ {6}- /m)
+        .find((step) => step.startsWith(`name: ${name}\n`))
+        ?.trim();
+    expect(stepNamed('Test')).toBe(
+      'name: Test\n        run: npm test -- --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/vitest.json"',
+    );
+    expect(stepNamed('Derived test-count gate')).toBe(
+      'name: Derived test-count gate\n        env:\n          VITEST_JSON: ${{ runner.temp }}/vitest.json\n        run: npm run check:testcount',
+    );
+  });
+
+  it('keeps `npm test` the whole suite, since nothing runs it a second time', () => {
+    expect(packageJson.scripts.test).toBe('vitest run');
   });
 
   it('every job in gates.yml declares a timeout-minutes (issue #121; a hang must not hold a runner for the 360-minute default)', () => {
