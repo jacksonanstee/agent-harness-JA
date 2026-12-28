@@ -143,13 +143,15 @@ jobs:
         run: npm run build
 
       - name: Test
-        run: npm test
+        run: npm test -- --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/vitest.json"
 
       # The one derived constant in the docs that is a property of the SUITE
       # rather than of the filesystem, so it cannot live in the docs job. After
-      # Test because it runs the suite itself; a failure here means README's
-      # count drifted, which is what happened on 2026-08-04.
+      # Test because it reads the results that step saved; a failure here means
+      # README's count drifted, which is what happened on 2026-08-04.
       - name: Derived test-count gate
+        env:
+          VITEST_JSON: ${{ runner.temp }}/vitest.json
         run: npm run check:testcount
 
       - name: Red-team gate

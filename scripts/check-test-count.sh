@@ -31,10 +31,18 @@
 # 2026-10-12 (#175): vitest's stderr is kept, not discarded. The gate flaked
 # with a bare "could not read the suite's test count" (a vitest SIGSEGV that
 # printed no JSON) and left nothing to diagnose it from. Every exit-2 path after
-# vitest has run now prints vitest's exit status (139 named as a SIGSEGV crash)
+# this script has run vitest now prints vitest's exit status (139 named as a SIGSEGV crash)
 # and the last 20 lines of its stderr. Exit codes are unchanged and the green
 # path prints none of it. There is deliberately no retry: a retry could mask a
 # red suite, and the cause of the flake is unconfirmed.
+#
+# VITEST_JSON names the JSON results of a run that has already PASSED; the gate
+# then reads them and does not run the suite. CI sets it (28/12/2026: two full
+# runs took a job past its 15 minutes). The file does not carry vitest's exit
+# status, so only a step that a red suite stops may be followed by this.
+# vitest counts tests that a name filter skipped, so the total cannot show a
+# filtered run. src/ci-drift.test.ts pins the unfiltered command, so in this
+# mode every test in that file must have passed, not been skipped.
 #
 # Usage: check-test-count.sh [ROOT]   (ROOT exists so the suite can point it at
 # a fixture; it defaults to the repo root.)
@@ -95,11 +103,21 @@ vitest_err=$(mktemp "${TMPDIR:-/tmp}/check-test-count.XXXXXX") || {
   echo "check-test-count: cannot create a temp file for vitest's stderr" >&2
   exit 2
 }
-raw=$(npx vitest run --reporter=json 2>"$vitest_err")
+if [ -n "${VITEST_JSON:-}" ]; then
+  [ -f "$VITEST_JSON" ] || { echo "check-test-count: no saved results at '$VITEST_JSON'" >&2; exit 2; }
+  raw=$(cat "$VITEST_JSON" 2>"$vitest_err")
+else
+  raw=$(npx vitest run --reporter=json 2>"$vitest_err")
+fi
 vitest_status=$?
 
 # Printed on every exit-2 path below, never on success.
 report_vitest() {
+  if [ -n "${VITEST_JSON:-}" ]; then
+    echo "check-test-count: read from the saved results at '$VITEST_JSON'" >&2
+    cat "$vitest_err" >&2
+    return
+  fi
   if [ "$vitest_status" -eq 139 ]; then
     echo "check-test-count: vitest exit 139 (crashed (SIGSEGV))" >&2
   elif [ "$vitest_status" -gt 128 ]; then
@@ -120,6 +138,14 @@ parsed=$(printf '%s' "$raw" | node -e '
     try {
       const r = JSON.parse(s.slice(start));
       if (typeof r.numTotalTests !== "number") { console.error("no numTotalTests"); process.exit(2); }
+      if (process.env.VITEST_JSON) {
+        const drift = (r.testResults ?? []).find((t) => t.name.endsWith("/src/ci-drift.test.ts"));
+        const tests = drift?.assertionResults ?? [];
+        if (tests.length === 0 || tests.some((t) => t.status !== "passed")) {
+          console.error("src/ci-drift.test.ts did not run and pass in full: was the run filtered?");
+          process.exit(2);
+        }
+      }
       const failedTests = r.numFailedTests ?? 0;
       const failedSuites = r.numFailedTestSuites ?? 0;
       console.log(`${r.numTotalTests} ${failedTests} ${failedSuites}`);
@@ -145,7 +171,7 @@ failed_suites=$(printf '%s' "$parsed" | cut -d' ' -f3)
 # number it reports is smaller than the truth for a reason that has nothing to
 # do with the README. Report the real problem instead of the derived one.
 if [ "$vitest_status" -ne 0 ] || [ "$failed_tests" -ne 0 ] || [ "$failed_suites" -ne 0 ]; then
-  echo "check-test-count: the suite is not green ($failed_tests failed test(s), $failed_suites failed suite(s), vitest exit $vitest_status) - the count is not measurable and README is not the problem" >&2
+  echo "check-test-count: the suite is not green ($failed_tests failed test(s), $failed_suites failed suite(s)) - the count is not measurable and README is not the problem" >&2
   report_vitest
   exit 2
 fi

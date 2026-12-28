@@ -24,12 +24,15 @@ const SCRIPT = join(process.cwd(), 'scripts', 'check-test-count.sh');
 
 type Run = { status: number; stderr: string; stdout: string };
 
+// Blank, so a VITEST_JSON in the developer's shell cannot switch every case to saved results.
+const cleanEnv = { ...process.env, VITEST_JSON: '' };
+
 function runGate(root: string): Run {
   try {
     const stdout = execFileSync('bash', [SCRIPT, root], {
       encoding: 'utf8',
       stdio: 'pipe',
-      env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH ?? ''}` },
+      env: { ...cleanEnv, PATH: `${join(root, 'bin')}:${process.env.PATH ?? ''}` },
     });
     return { status: 0, stdout, stderr: '' };
   } catch (error) {
@@ -43,7 +46,7 @@ function runGateWithEnv(root: string, env: Record<string, string>): Run {
     const stdout = execFileSync('bash', [SCRIPT, root], {
       encoding: 'utf8',
       stdio: 'pipe',
-      env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH ?? ''}`, ...env },
+      env: { ...cleanEnv, PATH: `${join(root, 'bin')}:${process.env.PATH ?? ''}`, ...env },
     });
     return { status: 0, stdout, stderr: '' };
   } catch (error) {
@@ -211,6 +214,63 @@ describe('check-test-count.sh', () => {
     const run = runGate(root);
     expect(run.status).toBe(2);
     expect(run.stderr).toContain('more than one');
+  });
+
+  describe('reading a finished run from VITEST_JSON instead of running the suite again', () => {
+    // The stub npx claims a different count, so a pass proves it was not used.
+    const results = (total: number, driftStatuses: string[], failed = 0): string =>
+      JSON.stringify({
+        numTotalTests: total,
+        numFailedTests: failed,
+        numFailedTestSuites: 0,
+        testResults: [
+          { name: '/repo/src/other.test.ts', assertionResults: [{ status: 'skipped' }] },
+          {
+            name: '/repo/src/ci-drift.test.ts',
+            assertionResults: driftStatuses.map((status) => ({ status })),
+          },
+        ],
+      });
+    const full = results(1145, ['passed', 'passed']);
+    const saved = (json: string | null, claimed = 1145): Run => {
+      const root = fixture({ readme: readmeClaiming(claimed), vitestJson: green(9) });
+      const file = join(root, 'vitest.json');
+      if (json !== null) writeFileSync(file, json);
+      return runGateWithEnv(root, { VITEST_JSON: file });
+    };
+
+    it('passes on a matching count without running the suite', () => {
+      const run = saved(full);
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('OK (1145)');
+    });
+
+    it('exits 1 when the README is stale', () => {
+      const run = saved(full, 1112);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain('ran 1145');
+    });
+
+    it('exits 2 on a missing file, and never falls back to running the suite', () => {
+      const run = saved(null, 9);
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain('no saved results');
+    });
+
+    it.each([
+      ['empty', '', 'could not read'],
+      ['cut short', full.slice(0, -4), 'could not read'],
+      ['red', results(1145, ['passed'], 1), 'not green'],
+      // vitest still counts tests a `-t` filter left out, so the total alone cannot show one.
+      ['name-filtered', results(1145, ['passed', 'skipped']), 'ci-drift'],
+      ['ci-drift with no tests', results(1145, []), 'ci-drift'],
+      ['ci-drift absent', green(1145), 'ci-drift'],
+    ])('exits 2 on %s results', (_, json, message) => {
+      const run = saved(json);
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain(message);
+      expect(run.stderr).toContain('saved results');
+    });
   });
 
   it('exits 2 when the root does not exist', () => {
