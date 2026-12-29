@@ -22,11 +22,17 @@ node dist/cli.js permissions list      # read-only: the permission rules a run w
 node dist/cli.js skills lint skills       # read-only: static checks over a skills directory (exit 0 clean, 1 findings, 2 cannot lint)
 ```
 
+`--help` straight after a command or subcommand (`init --help`, `telemetry export --help`) prints the same help as `--help` on its own and exits 0.
+
 ## run
+
+An argument to `run` that starts with a single dash and has no spaces or line breaks (`-h`, `-`) is refused as an unknown flag (exit 2), and so is anything starting with two dashes that isn't a known flag. A prompt that starts with a single dash and has a space or line break, such as `- fix this list`, is still taken as the prompt.
 
 The `run` summary line's `cost=` is the harness-priced figure (the SDK's when the harness cannot price the run) and `sdk-cost=` is always the SDK's own; when the two differ by more than 5%, one stderr line says the dollar cap is enforced on the SDK's figure and where it really stops at list prices (ADR-0043). When the harness cannot price the run at all, one stderr line says the cost could not be cross-checked against list prices, so the cap relies on the SDK's figure alone. The summary line reports the bundled CLI's own refusals (a tool or Bash command that no rule in your user file allows; see [settings](./settings.md)) as `cli-denied=N`, next to `denied=` (which counts only this harness's own pre-tool denials), and one stderr warning names the refused tools. The count comes from the `permission_denials` array on the SDK's result message. The owner's keyed capture of 27/10/2026 observed, on two legs of one capture, that array naming a Bash call the CLI's own floor refused and, in the other leg, a Bash call this harness's hook denied under that call's own tool_use_id, so the harness drops the ids it denied itself (exact match) and counts the rest; an entry with no id is kept, so it can over-count. A CLI that omits the array prints the same `cli-denied=0` as one that refused nothing.
 
 ## skills lint and init
+
+`skills lint` and `eval` refuse an unknown argument that starts with a dash (exit 2). Write a folder whose name starts with one as `./-x`.
 
 `skills lint <dir>` statically checks a skills directory without running anything, one line per finding: `"<file>": <rule>: <message>`. It reuses the loader, so any read, parse or schema error `run` would report appears here under the same rule name, and it adds four checks the loader does not make: `duplicate-name` (two files with the same skill name, each naming the other), `body-size` (a skill whose prompt section, header and separator included, is more than the 256,000-character skill prompt budget, which a run always drops), `aggregate-budget` (a skill that overflows what is left of that budget after the earlier skills in load order, which a run also drops; skills a run would block for an injection hit are not modelled) and `dangling-reference` (a relative markdown link or link definition in the body that does not resolve, through symlinks, to a file inside the skills directory; URLs, `#` anchors, absolute paths and anything in a code fence or inline code are ignored). Exit 0 is clean, 1 means findings, 2 means the directory could not be linted (missing, not a directory, or a symlink at the root, which `run` refuses too). Whether a description leads with its trigger condition is not checked: that is not mechanically decidable.
 

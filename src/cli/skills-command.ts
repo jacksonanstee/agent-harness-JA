@@ -12,8 +12,9 @@ export type SkillsParseResult =
   | { ok: false; error: string };
 
 /**
- * `skills lint <dir>`: one subcommand, one required positional, no flags (a
- * `--` argument is a usage error, the same exit class as every other parser).
+ * `skills lint <dir>`: one subcommand, one required positional, no flags (an
+ * argument that starts with a dash is a usage error, the same exit class as
+ * every other parser; a folder named that way is written `./-x`).
  */
 export function parseSkillsArgs(argv: string[]): SkillsParseResult {
   const [subcommand, ...rest] = argv;
@@ -21,7 +22,7 @@ export function parseSkillsArgs(argv: string[]): SkillsParseResult {
     return { ok: false, error: `Unknown skills subcommand '${subcommand ?? ''}'. ${USAGE}` };
   }
   const [dir, ...extra] = rest;
-  if (dir !== undefined && dir.startsWith('--')) {
+  if (dir !== undefined && dir.startsWith('-')) {
     return { ok: false, error: `Unexpected argument '${dir}'. ${USAGE}` };
   }
   if (dir === undefined) {
