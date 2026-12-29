@@ -94,6 +94,24 @@ describe('parseEvalArgs', () => {
     expect(result.ok).toBe(false);
   });
 
+  it.each(['-x', '-'])('rejects the single-dash argument %s as an unknown flag', (arg) => {
+    for (const argv of [[arg], ['./my-tasks', arg]]) {
+      const result = parseEvalArgs(argv);
+      expect(result.ok, argv.join(' ')).toBe(false);
+      if (!result.ok) expect(result.error).toContain(`Unknown flag '${arg}'`);
+    }
+  });
+
+  it('takes a task directory whose name starts with a dash when written as ./-x', () => {
+    expect(parseEvalArgs(['./-x'])).toMatchObject({ ok: true, value: { taskDir: './-x' } });
+  });
+
+  it('still reads the argument after --max-tasks as its value, dash or not', () => {
+    const result = parseEvalArgs(['--max-tasks', '-1']);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('--max-tasks must be a positive integer');
+  });
+
   it('rejects extra positional arguments', () => {
     const result = parseEvalArgs(['a', 'b']);
     expect(result.ok).toBe(false);

@@ -116,7 +116,8 @@ export function parseEvalArgs(argv: string[]): EvalParseResult {
       i += 1;
       continue;
     }
-    if (arg.startsWith('--')) {
+    // Any dash: a mistyped flag must not read as a folder name (write `./-x`).
+    if (arg.startsWith('-')) {
       return { ok: false, error: `Unknown flag '${arg}'. ${USAGE}` };
     }
     if (positionalSeen) {

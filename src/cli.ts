@@ -328,7 +328,9 @@ export function parseRunArgs(argv: string[]): ParseResult {
       osSandbox = true;
     } else if (arg === '--no-claude-files-block') {
       noClaudeFilesBlock = true;
-    } else if (arg.startsWith('--')) {
+    } else if (arg.startsWith('--') || (arg.startsWith('-') && !/\s/.test(arg))) {
+      // A single-dash word is a mistyped flag, not a prompt to pay for. A
+      // prompt may still open with a dash, such as a pasted list.
       return { ok: false, error: `Unknown flag '${arg}'. ${USAGE}` };
     } else if (prompt === null) {
       prompt = arg;
@@ -461,9 +463,26 @@ const EXIT_INTERRUPTED = 130;
 /** 128 plus SIGPIPE's number: what a shell reports for a command stopped because its reader had gone. */
 const EXIT_READER_GONE = 141;
 const HELP_WORDS: readonly (string | undefined)[] = ['--help', '-h', 'help'];
+/** The commands and subcommands that answer a `--help` written straight after them. */
+const COMMANDS_WITH_HELP: ReadonlySet<string> = new Set(['run', 'eval', 'redteam', 'init', 'telemetry', 'permissions', 'skills']);
+const SUBCOMMANDS_WITH_HELP: ReadonlySet<string> = new Set([
+  'eval review-catch',
+  'telemetry export',
+  'telemetry cost',
+  'permissions list',
+  'skills lint',
+]);
+
+// Only those two places: further along, `--help` may be a flag's value.
+function asksForHelp(argv: readonly string[]): boolean {
+  const [command = '', second = '', third] = argv;
+  if (HELP_WORDS.includes(argv[0])) return true;
+  if (second === '--help') return COMMANDS_WITH_HELP.has(command);
+  return third === '--help' && SUBCOMMANDS_WITH_HELP.has(`${command} ${second}`);
+}
 
 export async function main(argv: string[], seams: CliSeams = {}): Promise<number> {
-  if (HELP_WORDS.includes(argv[0])) {
+  if (asksForHelp(argv)) {
     process.stdout.write(`${HELP}\n`);
     return 0;
   }

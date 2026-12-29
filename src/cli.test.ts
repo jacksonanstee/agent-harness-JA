@@ -9,7 +9,7 @@ import { CORPUS, EvalUsageError, normalizeForBaseline, REDTEAM_ARM_LABEL, runRed
 import type { GoldenScorecard } from './eval/index.js';
 import type { HookEventRecord } from './hooks/index.js';
 import { DEFAULT_DB_PATH } from './memory/index.js';
-import { USAGE } from './cli/shared.js';
+import { HELP, USAGE } from './cli/shared.js';
 import { redact, scan } from './security/index.js';
 import { createTelemetryStore, HOOK_EVENT_REASON_MAX, openTelemetryDatabase } from './telemetry/index.js';
 import { MAX_SETTINGS_BYTES } from './internal/settings.js';
@@ -255,6 +255,28 @@ describe('parseRunArgs', () => {
       expect(parsed.value.descriptor.sensitivity).toBe('low');
       expect(parsed.value.descriptor.shape).toBe('lookup');
     }
+  });
+
+  it.each(['-h', '-help', '-'])('refuses the single-dash argument %s as an unknown flag', (arg) => {
+    for (const argv of [['run', arg], ['run', arg, 'hi'], ['run', 'hi', arg]]) {
+      const parsed = parseRunArgs(argv);
+      expect(parsed.ok, argv.join(' ')).toBe(false);
+      if (!parsed.ok) expect(parsed.error).toContain(`Unknown flag '${arg}'`);
+    }
+  });
+
+  it.each(['- fix this list', '-\nfirst\n-second', '-a\r\n-b', '-a\tb'])(
+    'still takes a prompt that starts with a dash and has whitespace in it: %j',
+    (prompt) => {
+      expect(parseRunArgs(['run', prompt])).toMatchObject({ ok: true, value: { prompt } });
+    },
+  );
+
+  it('takes a value that starts with a dash after a flag', () => {
+    expect(parseRunArgs(['run', 'hi', '--skills-dir', '-h', '--db', '-'])).toMatchObject({
+      ok: true,
+      value: { prompt: 'hi', skillsDir: '-h', dbPath: '-' },
+    });
   });
 });
 
@@ -2001,5 +2023,59 @@ describe('main() runs the guarded settings reader (the wiring pin, ADR-0034 deci
     expect(code).toBe(2);
     expect(stderr).toMatch(/symlink/);
     expect(stderr).toContain(settings);
+  });
+});
+
+describe('main (--help after a command)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function runMain(argv: string[]): Promise<{ code: number; out: string; err: string }> {
+    const outChunks: string[] = [];
+    const errChunks: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      outChunks.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      errChunks.push(String(chunk));
+      return true;
+    });
+    const code = await main(argv);
+    vi.restoreAllMocks();
+    return { code, out: outChunks.join(''), err: errChunks.join('') };
+  }
+
+  it.each([
+    'run',
+    'eval',
+    'redteam',
+    'init',
+    'telemetry',
+    'permissions',
+    'skills',
+    'eval review-catch',
+    'telemetry export',
+    'telemetry cost',
+    'permissions list',
+    'skills lint',
+  ])('%s --help prints the help and exits 0', async (command) => {
+    expect(await runMain([...command.split(' '), '--help'])).toEqual({ code: 0, out: `${HELP}\n`, err: '' });
+  });
+
+  it.each([
+    ['run', 'hi', '--help'],
+    ['telemetry', 'export', '--session', 's1', '--help'],
+    ['telemetry', 'unknown', '--help'],
+    ['unknown', '--help'],
+  ])('leaves --help anywhere else as it was: %s %s %s', async (...argv) => {
+    const result = await runMain(argv);
+    expect(result.code).toBe(2);
+    expect(result.out).toBe('');
+  });
+
+  it('still takes --help as the value of a flag', () => {
+    expect(parseArgs(['telemetry', 'export', '--db', '--help'])).toMatchObject({ ok: true, value: { dbPath: '--help' } });
   });
 });

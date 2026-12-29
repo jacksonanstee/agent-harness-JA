@@ -54,6 +54,16 @@ describe('parseSkillsArgs', () => {
     expect(result.error).toContain(USAGE);
   });
 
+  it.each(['-x', '-'])('rejects the single-dash argument %s as an unknown argument', (arg) => {
+    for (const argv of [['lint', arg], ['lint', 'skills', arg]]) {
+      expect(parseSkillsArgs(argv)).toEqual({ ok: false, error: `Unexpected argument '${arg}'. ${USAGE}` });
+    }
+  });
+
+  it('takes a directory whose name starts with a dash when written as ./-x', () => {
+    expect(parseSkillsArgs(['lint', './-x'])).toEqual({ ok: true, value: { command: 'skills-lint', dir: './-x' } });
+  });
+
   it('documents the subcommand in USAGE', () => {
     expect(USAGE).toContain('agent-harness-ja skills lint <dir>');
   });
